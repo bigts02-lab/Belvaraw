@@ -43,7 +43,7 @@ service cloud.firestore {
         data.keys().hasOnly([
           'id', 'sku', 'name', 'category', 'collection', 'price', 'originalPrice', 'discountPercent', 'costPrice',
           'description', 'artworkType', 'images', 'colors', 'sizes', 'sizeStock',
-          'lowStockThreshold', 'featured', 'unitsSold', 'updatedAt', 'serverUpdatedAt'
+          'lowStockThreshold', 'featured', 'unitsSold', 'likesCount', 'externalProductUrl', 'updatedAt', 'serverUpdatedAt'
         ]) &&
         isValidId(data.id) &&
         data.sku is string && data.sku.size() >= 1 && data.sku.size() <= 64 &&
@@ -64,7 +64,30 @@ service cloud.firestore {
         (!('sizes' in data) || (data.sizes is list && data.sizes.size() <= 10)) &&
         (!('featured' in data) || data.featured is bool) &&
         (!('unitsSold' in data) || (data.unitsSold is number && data.unitsSold >= 0)) &&
+        (!('likesCount' in data) || (data.likesCount is number && data.likesCount >= 0 && data.likesCount <= 10000000)) &&
+        (!('externalProductUrl' in data) || (data.externalProductUrl is string && data.externalProductUrl.size() <= 500)) &&
         (!('serverUpdatedAt' in data) || data.serverUpdatedAt == request.time);
+    }
+
+    // Validation Blueprint: StoreReview (Store & Product Customer Reviews)
+    function isValidReview(data) {
+      return data.keys().hasAll([
+          'id', 'scope', 'authorName', 'location', 'rating', 'comment', 'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'scope', 'productId', 'authorName', 'location', 'rating', 'title', 'comment', 'createdAt', 'serverCreatedAt'
+        ]) &&
+        isValidId(data.id) &&
+        data.scope in ['store', 'product'] &&
+        (data.scope == 'store' || ('productId' in data && isValidId(data.productId))) &&
+        (!('productId' in data) || isValidId(data.productId)) &&
+        data.authorName is string && data.authorName.size() >= 2 && data.authorName.size() <= 100 &&
+        data.location is string && data.location.size() >= 2 && data.location.size() <= 120 &&
+        data.rating is number && data.rating >= 1 && data.rating <= 5 &&
+        (!('title' in data) || (data.title is string && data.title.size() <= 140)) &&
+        data.comment is string && data.comment.size() >= 4 && data.comment.size() <= 1500 &&
+        data.createdAt is string && data.createdAt.size() >= 1 && data.createdAt.size() <= 64 &&
+        (!('serverCreatedAt' in data) || data.serverCreatedAt is timestamp);
     }
 
     // Validation Blueprint: Order
@@ -293,14 +316,35 @@ service cloud.firestore {
       allow get: if true;
     }
 
-    // Catalog Products: public storefront read, verified admin writes
+    // Catalog Products: public storefront read, verified admin writes, verified users can toggle likesCount +/-1
     match /products/{productId} {
       allow get: if isValidId(productId);
       allow list: if true;
       allow create: if isAdmin() && isValidId(productId) && isValidProduct(incoming()) && incoming().id == productId;
-      allow update: if isAdmin() && isValidId(productId) && isValidProduct(incoming()) &&
-        incoming().id == existing().id;
+      allow update: if isValidId(productId) && isValidProduct(incoming()) &&
+        incoming().id == existing().id && (
+          isAdmin() ||
+          (isVerified() &&
+           incoming().diff(existing()).affectedKeys().hasOnly(['likesCount', 'updatedAt', 'serverUpdatedAt']) &&
+           incoming().likesCount is number &&
+           (
+             (!('likesCount' in existing()) && incoming().likesCount == 1) ||
+             ('likesCount' in existing() && (incoming().likesCount == existing().likesCount + 1 || incoming().likesCount == existing().likesCount - 1))
+           ))
+        );
       allow delete: if isAdmin() && isValidId(productId);
+    }
+
+    // Store & Product Reviews: public read, verified users or admin create, admin update/delete
+    match /reviews/{reviewId} {
+      allow get: if isValidId(reviewId);
+      allow list: if true;
+      allow create: if (isAdmin() || isVerified()) && isValidId(reviewId) && isValidReview(incoming()) &&
+        incoming().id == reviewId &&
+        (!('serverCreatedAt' in incoming()) || incoming().serverCreatedAt == request.time);
+      allow update: if isAdmin() && isValidId(reviewId) && isValidReview(incoming()) &&
+        incoming().id == existing().id;
+      allow delete: if isAdmin() && isValidId(reviewId);
     }
 
     // Orders: PII-isolated — owner or verified admin only

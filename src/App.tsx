@@ -19,7 +19,6 @@ import { OrderConfirmationPopup } from './components/OrderConfirmationPopup';
 import { ProductDetailPage } from './components/ProductDetailPage';
 import { QuickViewDrawer } from './components/QuickViewDrawer';
 import { RealtimeLoadingBar } from './components/RealtimeLoadingBar';
-import { StoreFooter } from './components/StoreFooter';
 import { StorefrontHome } from './components/StorefrontHome';
 import { StoreProvider, useStore } from './context/StoreContext';
 import type { Product } from './types';
@@ -337,11 +336,6 @@ function RawFashionHubShell() {
               onOpenProduct={handleOpenProduct}
             />
           )}
-
-          <StoreFooter
-            onNavigate={handleNavigate}
-            onOpenInfoPage={handleOpenInfoPage}
-          />
 
           <QuickViewDrawer
             product={quickViewProduct}

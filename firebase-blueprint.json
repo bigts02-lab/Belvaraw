@@ -23,6 +23,8 @@
         "lowStockThreshold": { "type": "number" },
         "featured": { "type": "boolean" },
         "unitsSold": { "type": "number" },
+        "likesCount": { "type": "number" },
+        "externalProductUrl": { "type": "string", "maxLength": 500 },
         "updatedAt": { "type": "string", "maxLength": 64 },
         "serverUpdatedAt": { "type": "string", "format": "date-time" }
       },
@@ -224,12 +226,34 @@
         "serverUpdatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["id", "direction", "folder", "category", "fromEmail", "toEmail", "subject", "textBody", "deliveryMode", "status", "createdAt"]
+    },
+    "StoreReview": {
+      "title": "StoreReview",
+      "description": "Publicly readable customer review and star rating for the store or a specific product.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "scope": { "type": "string", "enum": ["store", "product"] },
+        "productId": { "type": "string", "maxLength": 128 },
+        "authorName": { "type": "string", "maxLength": 100 },
+        "location": { "type": "string", "maxLength": 120 },
+        "rating": { "type": "number" },
+        "title": { "type": "string", "maxLength": 140 },
+        "comment": { "type": "string", "maxLength": 1500 },
+        "createdAt": { "type": "string", "maxLength": 64 },
+        "serverCreatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "scope", "authorName", "location", "rating", "comment", "createdAt"]
     }
   },
   "firestore": {
     "/products/{productId}": {
       "schema": { "$ref": "#/entities/Product" },
-      "description": "Publicly readable catalog products; admin-only writes."
+      "description": "Publicly readable catalog products; admin-only writes (verified users may toggle likesCount by 1)."
+    },
+    "/reviews/{reviewId}": {
+      "schema": { "$ref": "#/entities/StoreReview" },
+      "description": "Publicly readable store and product reviews with star ratings."
     },
     "/orders/{orderId}": {
       "schema": { "$ref": "#/entities/Order" },

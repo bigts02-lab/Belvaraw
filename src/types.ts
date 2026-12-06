@@ -73,6 +73,8 @@ export interface Product {
   lowStockThreshold: number;
   featured: boolean;
   unitsSold: number;
+  likesCount?: number;
+  externalProductUrl?: string;
   updatedAt: string;
 }
 
@@ -107,6 +109,7 @@ export interface OrderItemSummary {
   size: SizeKey;
   quantity: number;
   unitPrice: number;
+  image?: string;
 }
 
 export type PaymentProviderId =
@@ -160,7 +163,23 @@ export type ActivityType =
   | 'order_declined'
   | 'order_deleted'
   | 'product_discounted'
-  | 'auth_methods_updated';
+  | 'auth_methods_updated'
+  | 'review_added'
+  | 'product_likes_updated';
+
+export type ReviewScope = 'store' | 'product';
+
+export interface StoreReview {
+  id: string;
+  scope: ReviewScope;
+  productId?: string;
+  authorName: string;
+  location: string;
+  rating: number;
+  title?: string;
+  comment: string;
+  createdAt: string;
+}
 
 export interface StoreActivity {
   id: string;

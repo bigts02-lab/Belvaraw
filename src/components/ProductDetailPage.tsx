@@ -1,5 +1,14 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowLeft, ChevronLeft, ChevronRight, Minus, Plus } from 'lucide-react';
+import {
+  ArrowLeft,
+  ChevronLeft,
+  ChevronRight,
+  ExternalLink,
+  Heart,
+  Minus,
+  Plus,
+  Star,
+} from 'lucide-react';
 import { EDITORIAL_IMAGES } from '../data/catalog';
 import { useStore } from '../context/StoreContext';
 import type { Product, SizeKey } from '../types';
@@ -11,8 +20,10 @@ import {
   getEffectiveThreshold,
   getRelatedProducts,
 } from '../utils/inventoryLogic';
+import { computeReviewStats, sanitizeOptionalProductUrl } from '../utils/reviewsLogic';
 import { GarmentVisual } from './GarmentVisual';
 import { ProductCard } from './ProductCard';
+import { ReviewsSection } from './ReviewsSection';
 
 interface ProductDetailPageProps {
   product: Product;
@@ -33,11 +44,33 @@ export function ProductDetailPage({
   onOpenProduct,
   onExpandProduct,
 }: ProductDetailPageProps) {
-  const { products, addToCart, alertSettings, formatStorePrice, storeSettings } = useStore();
+  const {
+    products,
+    addToCart,
+    alertSettings,
+    formatStorePrice,
+    likedProductIds,
+    toggleProductLike,
+    reviews,
+  } = useStore();
   const [selectedColor, setSelectedColor] = useState<string>('');
   const [selectedSize, setSelectedSize] = useState<SizeKey>('S');
   const [quantity, setQuantity] = useState<number>(1);
   const [activeSlideIdx, setActiveSlideIdx] = useState<number>(0);
+
+  const isLiked = likedProductIds.includes(product.id);
+  const rawLikesCount = typeof product.likesCount === 'number' ? product.likesCount : 0;
+  const likesCount = Math.max(isLiked ? 1 : 0, rawLikesCount);
+  const externalLinkResult = useMemo(
+    () => sanitizeOptionalProductUrl(product.externalProductUrl),
+    [product.externalProductUrl]
+  );
+  const productReviewStats = useMemo(() => {
+    const productReviews = reviews.filter(
+      (r) => r.scope === 'product' && r.productId === product.id
+    );
+    return computeReviewStats(productReviews);
+  }, [reviews, product.id]);
 
   const sliderRef = useRef<HTMLDivElement | null>(null);
   const relatedSliderRef = useRef<HTMLDivElement | null>(null);
@@ -236,24 +269,66 @@ export function ProductDetailPage({
                 {product.name}
               </h1>
 
-              <div className="mt-3 flex items-center gap-3">
-                <span className="text-xl text-[#111111] font-medium tabular-nums">
-                  {formatStorePrice(product.price)}
-                </span>
-                {isAllSoldOut ? (
-                  <span className="bg-[#8A8A8A] text-white text-[10px] font-medium tracking-[0.14em] uppercase px-3 py-1">
-                    SOLD OUT
+              <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
+                <div className="flex items-center gap-3 flex-wrap">
+                  <span className="text-xl text-[#111111] font-medium tabular-nums">
+                    {formatStorePrice(product.price)}
                   </span>
-                ) : totalStock <= threshold ? (
-                  <span className="text-xs font-medium text-[#B45309] tabular-nums">
-                    Low Stock · {totalStock} units left
-                  </span>
-                ) : (
-                  <span className="text-xs text-[#525252] tabular-nums">
-                    In Stock · {totalStock} available
-                  </span>
-                )}
+                  {isAllSoldOut ? (
+                    <span className="bg-[#111111] text-white text-[10px] font-medium tracking-[0.14em] uppercase px-3 py-1">
+                      SOLD OUT
+                    </span>
+                  ) : totalStock <= threshold ? (
+                    <span className="text-xs font-medium text-[#B45309] tabular-nums">
+                      Low Stock · {totalStock} units left
+                    </span>
+                  ) : (
+                    <span className="text-xs text-[#525252] tabular-nums">
+                      In Stock · {totalStock} available
+                    </span>
+                  )}
+                </div>
+
+                <div className="flex items-center gap-2.5">
+                  <button
+                    type="button"
+                    onClick={() => toggleProductLike(product.id)}
+                    data-testid="pdp-like-btn"
+                    aria-pressed={isLiked}
+                    aria-label={isLiked ? `Unlike ${product.name}` : `Like ${product.name}`}
+                    className={`inline-flex items-center gap-1.5 h-9 px-3.5 border text-xs font-medium tracking-[0.1em] uppercase transition-colors cursor-pointer ${
+                      isLiked
+                        ? 'border-[#111111] bg-[#111111] text-white'
+                        : 'border-[#D4D4D4] text-[#111111] hover:border-[#111111]'
+                    }`}
+                  >
+                    <Heart
+                      className={`w-3.5 h-3.5 ${isLiked ? 'fill-white text-white' : ''}`}
+                      aria-hidden="true"
+                    />
+                    <span>{isLiked ? 'Liked' : 'Like'}</span>
+                    <span data-testid="pdp-like-count" className="tabular-nums">
+                      ({likesCount.toLocaleString()})
+                    </span>
+                  </button>
+                </div>
               </div>
+
+              {productReviewStats.count > 0 && (
+                <a
+                  href="#product-reviews"
+                  className="mt-3 inline-flex items-center gap-1.5 text-xs text-[#525252] hover:text-[#111111] transition-colors"
+                >
+                  <Star className="w-3.5 h-3.5 fill-[#111111] text-[#111111]" aria-hidden="true" />
+                  <span className="font-semibold text-[#111111] tabular-nums">
+                    {productReviewStats.averageRating.toFixed(1)}
+                  </span>
+                  <span>
+                    · {productReviewStats.count}{' '}
+                    {productReviewStats.count === 1 ? 'review' : 'reviews'}
+                  </span>
+                </a>
+              )}
             </div>
 
             <p className="text-sm text-[#525252] leading-relaxed">
@@ -399,6 +474,19 @@ export function ProductDetailPage({
               >
                 BUY IT NOW
               </button>
+
+              {externalLinkResult.ok && externalLinkResult.url && (
+                <a
+                  href={externalLinkResult.url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  data-testid="pdp-external-link"
+                  className="w-full h-11 border border-[#D4D4D4] text-xs font-medium tracking-[0.16em] uppercase text-[#111111] hover:border-[#111111] inline-flex items-center justify-center gap-2 transition-colors"
+                >
+                  <span>View Product Link</span>
+                  <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
+                </a>
+              )}
             </div>
 
             {/* Quiet Craftsmanship & Worldwide Shipping Notes */}
@@ -415,6 +503,9 @@ export function ProductDetailPage({
             </div>
           </div>
         </div>
+
+        {/* Product Reviews & Star Ratings */}
+        <ReviewsSection scope="product" product={product} />
 
         {/* YOU MAY ALSO LIKE — Horizontal Sliding Product Carousel */}
         <section

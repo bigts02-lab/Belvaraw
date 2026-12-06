@@ -6,6 +6,7 @@ import { useScrollAutoIndex } from '../hooks/useScrollAutoIndex';
 import type { Product } from '../types';
 import { ComboBuilderSection } from './ComboBuilderSection';
 import { ProductCard } from './ProductCard';
+import { ReviewsSection } from './ReviewsSection';
 import { ScrollCrossfadeImageStack } from './ScrollCrossfadeImageStack';
 import type { AppView } from './Navbar';
 
@@ -905,6 +906,9 @@ export function StorefrontHome({
           ))}
         </div>
       </section>
+
+      {/* 9. STORE CLIENT REVIEWS & STAR RATINGS */}
+      <ReviewsSection scope="store" />
     </main>
   );
 }

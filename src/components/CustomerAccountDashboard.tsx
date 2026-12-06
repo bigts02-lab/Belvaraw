@@ -21,10 +21,12 @@ import {
   ShoppingBag,
   Trash2,
   Truck,
+  X,
   XCircle,
+  ZoomIn,
 } from 'lucide-react';
 import { useStore, type VisitorCurrencyPreference } from '../context/StoreContext';
-import type { OrderStatus, SavedAddress, StoreOrder } from '../types';
+import type { OrderItemSummary, OrderStatus, Product, SavedAddress, StoreOrder } from '../types';
 import {
   getCountryOptionsWithSelection,
   normalizeCountryName,
@@ -36,6 +38,7 @@ import {
 } from '../utils/customerAccountLogic';
 import { CURRENCY_META, getPaymentMethodLabel } from '../utils/inventoryLogic';
 import type { AuthModalMode } from './AuthModal';
+import { GarmentVisual } from './GarmentVisual';
 import type { AppView } from './Navbar';
 import { TwoStepDeleteModal } from './TwoStepDeleteModal';
 import { WorldwideAddressInput } from './WorldwideAddressInput';
@@ -89,6 +92,7 @@ export function CustomerAccountDashboard({
   onOpenBag,
 }: CustomerAccountDashboardProps) {
   const {
+    products,
     user,
     authReady,
     isAdminCloudSynced,
@@ -112,6 +116,12 @@ export function CustomerAccountDashboard({
   const [expandedOrderId, setExpandedOrderId] = useState<string | null>(
     initialFocusedOrderId || customerOrders[0]?.id || null
   );
+  const [previewOrderItem, setPreviewOrderItem] = useState<{
+    item: OrderItemSummary;
+    matchedProduct: Product | null;
+    images: string[];
+    imageIndex: number;
+  } | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [busyAuthAction, setBusyAuthAction] = useState(false);
@@ -187,6 +197,26 @@ export function CustomerAccountDashboard({
     } catch {
       // Ignore clipboard permission errors
     }
+  };
+
+  const resolveOrderItemVisual = (item: OrderItemSummary) => {
+    const matchedProduct =
+      products.find((p) => p.id === item.productId || p.sku === item.sku) ?? null;
+    const rawList = [item.image, ...(matchedProduct?.images || [])].filter(
+      (src): src is string => typeof src === 'string' && src.trim().length > 0
+    );
+    const uniqueImages = Array.from(new Set(rawList));
+    return { matchedProduct, images: uniqueImages };
+  };
+
+  const openOrderItemPreview = (item: OrderItemSummary) => {
+    const { matchedProduct, images } = resolveOrderItemVisual(item);
+    setPreviewOrderItem({
+      item,
+      matchedProduct,
+      images,
+      imageIndex: 0,
+    });
   };
 
   const handleSelectAddressSuggestion = (suggestion: AddressSuggestion) => {
@@ -671,6 +701,51 @@ export function CustomerAccountDashboard({
                               {getPaymentMethodLabel(order.paymentMethod)}
                             </span>
                           </div>
+
+                          {/* Clickable Product Image Strip on Order List Card */}
+                          {order.items.length > 0 && (
+                            <div className="pt-2 flex items-center gap-2 flex-wrap">
+                              {order.items.map((item, idx) => {
+                                const { matchedProduct, images } = resolveOrderItemVisual(item);
+                                const primaryImg = images[0];
+                                return (
+                                  <button
+                                    key={`${order.id}-summary-img-${idx}`}
+                                    type="button"
+                                    onClick={() => openOrderItemPreview(item)}
+                                    data-testid={`order-summary-thumb-${order.orderNumber}-${idx}`}
+                                    aria-label={`View product image for ${item.name}`}
+                                    className="group relative w-11 h-11 bg-[#F5F5F5] border border-[#E5E5E5] hover:border-[#111111] overflow-hidden shrink-0 transition-colors cursor-pointer"
+                                  >
+                                    {primaryImg ? (
+                                      <img
+                                        src={primaryImg}
+                                        alt={item.name}
+                                        className="w-full h-full object-cover"
+                                      />
+                                    ) : matchedProduct ? (
+                                      <GarmentVisual
+                                        product={matchedProduct}
+                                        colorHex={matchedProduct.colors[0]?.hex}
+                                        accentHex={matchedProduct.colors[0]?.accentHex}
+                                        compact
+                                      />
+                                    ) : (
+                                      <span className="w-full h-full flex items-center justify-center text-[10px] font-mono text-[#737373]">
+                                        {item.size}
+                                      </span>
+                                    )}
+                                    <span className="pointer-events-none absolute inset-0 bg-black/0 group-hover:bg-black/25 flex items-center justify-center transition-colors">
+                                      <ZoomIn className="w-3.5 h-3.5 text-white opacity-0 group-hover:opacity-100 transition-opacity" aria-hidden="true" />
+                                    </span>
+                                  </button>
+                                );
+                              })}
+                              <span className="text-[11px] text-[#737373]">
+                                Click image to view
+                              </span>
+                            </div>
+                          )}
                         </div>
 
                         <div className="flex flex-wrap items-center gap-3 shrink-0">
@@ -718,22 +793,66 @@ export function CustomerAccountDashboard({
                                 Ordered Pieces
                               </p>
                               <div className="divide-y divide-[#EFEFEF] border border-[#EAEAEA] bg-white">
-                                {order.items.map((item, idx) => (
-                                  <div
-                                    key={`${order.id}-item-${idx}`}
-                                    className="px-4 py-3 flex items-center justify-between gap-3 text-xs"
-                                  >
-                                    <div>
-                                      <p className="font-semibold text-[#111111]">{item.name}</p>
-                                      <p className="text-[#737373]">
-                                        {item.color} · Size {item.size} · Qty {item.quantity}
-                                      </p>
+                                {order.items.map((item, idx) => {
+                                  const { matchedProduct, images } = resolveOrderItemVisual(item);
+                                  const primaryImg = images[0];
+                                  return (
+                                    <div
+                                      key={`${order.id}-item-${idx}`}
+                                      className="px-4 py-3 flex items-center justify-between gap-3 text-xs"
+                                    >
+                                      <div className="flex items-center gap-3 min-w-0">
+                                        <button
+                                          type="button"
+                                          onClick={() => openOrderItemPreview(item)}
+                                          data-testid={`order-item-image-btn-${order.orderNumber}-${idx}`}
+                                          aria-label={`Inspect image of ${item.name}`}
+                                          className="group relative w-14 h-14 bg-[#F6F6F6] border border-[#E5E5E5] hover:border-[#111111] overflow-hidden shrink-0 transition-colors cursor-pointer"
+                                        >
+                                          {primaryImg ? (
+                                            <img
+                                              src={primaryImg}
+                                              alt={item.name}
+                                              className="w-full h-full object-cover"
+                                            />
+                                          ) : matchedProduct ? (
+                                            <GarmentVisual
+                                              product={matchedProduct}
+                                              colorHex={matchedProduct.colors[0]?.hex}
+                                              accentHex={matchedProduct.colors[0]?.accentHex}
+                                              compact
+                                            />
+                                          ) : (
+                                            <span className="w-full h-full flex items-center justify-center text-[10px] font-mono text-[#737373]">
+                                              {item.sku.slice(0, 6)}
+                                            </span>
+                                          )}
+                                          <span className="pointer-events-none absolute inset-0 bg-black/0 group-hover:bg-black/25 flex items-center justify-center transition-colors">
+                                            <ZoomIn className="w-4 h-4 text-white opacity-0 group-hover:opacity-100 transition-opacity" aria-hidden="true" />
+                                          </span>
+                                        </button>
+
+                                        <div className="min-w-0">
+                                          <p className="font-semibold text-[#111111] truncate">{item.name}</p>
+                                          <p className="text-[#737373]">
+                                            {item.color} · Size {item.size} · Qty {item.quantity}
+                                          </p>
+                                          <button
+                                            type="button"
+                                            onClick={() => openOrderItemPreview(item)}
+                                            className="mt-1 text-[11px] font-medium text-[#111111] underline underline-offset-2 hover:text-[#525252] cursor-pointer"
+                                          >
+                                            View Product Image
+                                          </button>
+                                        </div>
+                                      </div>
+
+                                      <span className="font-mono font-medium text-[#111111] tabular-nums shrink-0">
+                                        {formatStorePrice(item.unitPrice * item.quantity)}
+                                      </span>
                                     </div>
-                                    <span className="font-mono font-medium text-[#111111] tabular-nums">
-                                      {formatStorePrice(item.unitPrice * item.quantity)}
-                                    </span>
-                                  </div>
-                                ))}
+                                  );
+                                })}
                               </div>
                             </div>
 
@@ -1178,6 +1297,89 @@ export function CustomerAccountDashboard({
           </div>
         </div>
       </div>
+
+      {/* Order Product Image Viewer Lightbox Modal */}
+      {previewOrderItem && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4"
+          role="dialog"
+          aria-modal="true"
+          data-testid="account-order-image-modal"
+          aria-label={`Product image for ${previewOrderItem.item.name}`}
+        >
+          <div
+            className="fixed inset-0 bg-black/65"
+            onClick={() => setPreviewOrderItem(null)}
+            aria-hidden="true"
+          />
+          <div className="relative z-10 w-full max-w-lg bg-white border border-[#E5E5E5] shadow-2xl overflow-hidden animate-rfh-fade-up">
+            <div className="px-5 py-4 border-b border-[#EFEFEF] flex items-center justify-between gap-3">
+              <div className="min-w-0">
+                <h3 className="text-sm font-semibold uppercase tracking-[0.06em] text-[#111111] truncate">
+                  {previewOrderItem.item.name}
+                </h3>
+                <p className="text-xs text-[#737373] mt-0.5">
+                  {previewOrderItem.item.color} · Size {previewOrderItem.item.size} · Qty{' '}
+                  {previewOrderItem.item.quantity} ·{' '}
+                  {formatStorePrice(previewOrderItem.item.unitPrice)}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setPreviewOrderItem(null)}
+                aria-label="Close product image preview"
+                className="w-9 h-9 inline-flex items-center justify-center text-[#111111] hover:bg-[#F5F5F5] cursor-pointer shrink-0"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="p-5 bg-[#F6F6F6] flex items-center justify-center">
+              <div className="w-full max-w-[380px] aspect-square bg-white border border-[#EAEAEA] overflow-hidden">
+                {previewOrderItem.images[previewOrderItem.imageIndex] ? (
+                  <img
+                    src={previewOrderItem.images[previewOrderItem.imageIndex]}
+                    alt={`${previewOrderItem.item.name} product view ${previewOrderItem.imageIndex + 1}`}
+                    className="w-full h-full object-cover"
+                  />
+                ) : previewOrderItem.matchedProduct ? (
+                  <GarmentVisual
+                    product={previewOrderItem.matchedProduct}
+                    colorHex={previewOrderItem.matchedProduct.colors[0]?.hex}
+                    accentHex={previewOrderItem.matchedProduct.colors[0]?.accentHex}
+                  />
+                ) : (
+                  <div className="w-full h-full flex items-center justify-center text-xs text-[#737373]">
+                    No product photo available
+                  </div>
+                )}
+              </div>
+            </div>
+
+            {previewOrderItem.images.length > 1 && (
+              <div className="px-5 py-3.5 border-t border-[#EFEFEF] bg-white flex items-center justify-center gap-2 overflow-x-auto">
+                {previewOrderItem.images.map((src, idx) => (
+                  <button
+                    key={src + idx}
+                    type="button"
+                    onClick={() =>
+                      setPreviewOrderItem((curr) => (curr ? { ...curr, imageIndex: idx } : null))
+                    }
+                    aria-label={`View photo ${idx + 1}`}
+                    className={`w-12 h-12 border overflow-hidden shrink-0 cursor-pointer transition-opacity ${
+                      previewOrderItem.imageIndex === idx
+                        ? 'border-[#111111] ring-1 ring-[#111111]'
+                        : 'border-[#E5E5E5] opacity-70 hover:opacity-100'
+                    }`}
+                  >
+                    <img src={src} alt={`Angle ${idx + 1}`} className="w-full h-full object-cover" />
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
 
       {/* Mandatory Two-Step Delete Confirmation Modal for Saved Addresses */}
       <TwoStepDeleteModal

@@ -11,6 +11,7 @@ import {
   ChevronRight,
   CreditCard,
   Github,
+  Heart,
   Inbox,
   LogIn,
   LogOut,
@@ -48,6 +49,7 @@ import { AdminInventoryPanel } from './AdminInventoryPanel';
 import { TwoStepDeleteModal } from './TwoStepDeleteModal';
 import { AdminMailArchivePanel } from './AdminMailArchivePanel';
 import { AdminPaymentsPanel } from './AdminPaymentsPanel';
+import { AdminReviewsPanel } from './AdminReviewsPanel';
 import { AdminStoreSettingsPanel } from './AdminStoreSettingsPanel';
 import { AdminUsersPanel } from './AdminUsersPanel';
 import type { AuthModalMode } from './AuthModal';
@@ -58,6 +60,7 @@ export type AdminTab =
   | 'inventory'
   | 'categories'
   | 'orders'
+  | 'reviews'
   | 'users'
   | 'campaigns'
   | 'mail'
@@ -138,6 +141,12 @@ const ADMIN_MENU_GROUPS: AdminMenuGroup[] = [
         description: 'Review customer orders, product photos, and update fulfillment status.',
         icon: ShoppingBag,
       },
+      {
+        key: 'reviews',
+        label: 'Reviews & Likes',
+        description: 'Generate store & product reviews and add likes to products.',
+        icon: Heart,
+      },
     ],
   },
   {
@@ -210,6 +219,7 @@ function resolveInitialAdminTab(): AdminTab {
     'inventory',
     'categories',
     'orders',
+    'reviews',
     'users',
     'campaigns',
     'mail',
@@ -1397,6 +1407,9 @@ export function AdminDashboard({ onReturnToStore, onOpenAuth }: AdminDashboardPr
               </div>
             </section>
           )}
+
+          {/* REVIEWS & PRODUCT LIKES MANAGEMENT PAGE */}
+          {activeTab === 'reviews' && <AdminReviewsPanel />}
 
           {/* PAYMENT METHODS SETUP PAGE */}
           {activeTab === 'payments' && <AdminPaymentsPanel onOpenAuth={onOpenAuth} />}

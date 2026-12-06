@@ -1,7 +1,9 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { Heart, Star } from 'lucide-react';
 import { useStore } from '../context/StoreContext';
 import type { Product } from '../types';
 import { calculateProductTotalStock } from '../utils/inventoryLogic';
+import { computeReviewStats } from '../utils/reviewsLogic';
 import { GarmentVisual } from './GarmentVisual';
 
 interface ProductCardProps {
@@ -15,7 +17,7 @@ export function ProductCard({
   onQuickView,
   onOpenProduct,
 }: ProductCardProps) {
-  const { formatStorePrice } = useStore();
+  const { formatStorePrice, likedProductIds, toggleProductLike, reviews } = useStore();
   const [selectedColorIdx, setSelectedColorIdx] = useState(0);
   const [isRevealed, setIsRevealed] = useState(false);
   const cardRef = useRef<HTMLElement | null>(null);
@@ -23,6 +25,16 @@ export function ProductCard({
   const totalStock = calculateProductTotalStock(product.sizeStock);
   const isSoldOut = totalStock === 0;
   const activeColor = product.colors[selectedColorIdx] ?? product.colors[0];
+  const isLiked = likedProductIds.includes(product.id);
+  const rawLikesCount = typeof product.likesCount === 'number' ? product.likesCount : 0;
+  const likesCount = Math.max(isLiked ? 1 : 0, rawLikesCount);
+
+  const productReviewStats = useMemo(() => {
+    const productReviews = reviews.filter(
+      (r) => r.scope === 'product' && r.productId === product.id
+    );
+    return computeReviewStats(productReviews);
+  }, [reviews, product.id]);
 
   // Clear reveal when user touches/clicks outside this card
   useEffect(() => {
@@ -51,6 +63,7 @@ export function ProductCard({
       onWheel={revealImmediately}
       onMouseLeave={() => setIsRevealed(false)}
       data-product-id={product.id}
+      data-sold-out={isSoldOut ? 'true' : 'false'}
       data-quickview-revealed={isRevealed ? 'true' : 'false'}
       className="group flex flex-col select-none min-w-0 animate-rfh-fade-up"
     >
@@ -69,9 +82,40 @@ export function ProductCard({
           />
         </button>
 
-        {/* Top-Right SOLD OUT Tag */}
+        {/* Top-Left Interactive Like Button */}
+        <button
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation();
+            toggleProductLike(product.id);
+          }}
+          data-testid={`product-like-btn-${product.id}`}
+          aria-label={isLiked ? `Unlike ${product.name}` : `Like ${product.name}`}
+          aria-pressed={isLiked}
+          className="absolute top-3 left-3 z-10 inline-flex items-center gap-1.5 px-2.5 h-8 bg-white/92 backdrop-blur-xs border border-[#E5E5E5] hover:border-[#111111] text-[#111111] transition-colors cursor-pointer"
+        >
+          <Heart
+            className={`w-3.5 h-3.5 transition-transform ${
+              isLiked ? 'fill-[#111111] text-[#111111] scale-105' : 'text-[#525252]'
+            }`}
+            aria-hidden="true"
+          />
+          {likesCount > 0 && (
+            <span
+              data-testid={`product-like-count-${product.id}`}
+              className="text-[11px] font-medium tabular-nums text-[#111111]"
+            >
+              {likesCount.toLocaleString()}
+            </span>
+          )}
+        </button>
+
+        {/* Top-Right SOLD OUT Tag — Kept Listed in Storefront */}
         {isSoldOut && (
-          <span className="pointer-events-none absolute top-3 right-3 bg-[#8A8A8A] text-white text-[10px] font-medium tracking-[0.14em] uppercase px-2.5 py-1">
+          <span
+            data-testid={`product-sold-out-${product.id}`}
+            className="pointer-events-none absolute top-3 right-3 bg-[#111111]/88 text-white text-[10px] font-medium tracking-[0.14em] uppercase px-2.5 py-1"
+          >
             SOLD OUT
           </span>
         )}
@@ -114,9 +158,26 @@ export function ProductCard({
           </button>
         </h3>
 
-        <p className="text-[13px] text-[#3F3F46] tabular-nums">
-          {formatStorePrice(product.price)}
-        </p>
+        <div className="flex items-center justify-center gap-2 flex-wrap">
+          <p className="text-[13px] text-[#3F3F46] tabular-nums">
+            {formatStorePrice(product.price)}
+          </p>
+          {isSoldOut && (
+            <span className="text-[10px] font-semibold tracking-[0.14em] uppercase text-[#737373]">
+              · Sold Out
+            </span>
+          )}
+        </div>
+
+        {productReviewStats.count > 0 && (
+          <div className="inline-flex items-center gap-1 text-[11px] text-[#525252] tabular-nums">
+            <Star className="w-3 h-3 fill-[#111111] text-[#111111]" aria-hidden="true" />
+            <span className="font-medium text-[#111111]">
+              {productReviewStats.averageRating.toFixed(1)}
+            </span>
+            <span className="text-[#737373]">({productReviewStats.count})</span>
+          </div>
+        )}
 
         {/* Immediately swaps from "Available in X colors" to circular color indicators when Quick View is active */}
         {product.colors.length > 1 && (

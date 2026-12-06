@@ -77,6 +77,7 @@ import type {
   Product,
   ProductCategory,
   RegisteredUser,
+  ReviewScope,
   SavedAddress,
   SavedShippingInfo,
   SizeKey,
@@ -84,6 +85,7 @@ import type {
   StoreCategoryItem,
   StoreCurrency,
   StoreOrder,
+  StoreReview,
   StoreSettings,
 } from '../types';
 import { sanitizeSavedShippingInfo } from '../utils/addressAutocomplete';
@@ -129,6 +131,12 @@ import {
   pickDailyThemeKey,
   refreshCampaignsWithStoreSettings,
 } from '../utils/dailyEmailComposer';
+import {
+  generateRealisticReviews,
+  isAllowedProductImageSrc,
+  sanitizeOptionalProductUrl,
+  validateReviewInput,
+} from '../utils/reviewsLogic';
 
 function stripUndefinedDeep<T>(value: T): T {
   if (Array.isArray(value)) {
@@ -180,8 +188,22 @@ const CURRENCY_PREF_STORAGE_KEY = 'rfh_visitor_currency_pref_v1';
 const SAVED_SHIPPING_STORAGE_KEY = 'rfh_saved_shipping_v1';
 const SAVED_ADDRESSES_STORAGE_KEY = 'rfh_saved_addresses_v1';
 const RECENT_ORDER_IDS_STORAGE_KEY = 'rfh_recent_order_ids_v1';
+const LIKED_PRODUCTS_STORAGE_KEY = 'rfh_liked_products_v1';
 
 export type VisitorCurrencyPreference = 'auto' | StoreCurrency;
+
+function loadLikedProductIds(): string[] {
+  try {
+    const raw = window.localStorage.getItem(LIKED_PRODUCTS_STORAGE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed)
+      ? parsed.filter((id): id is string => typeof id === 'string').slice(0, 200)
+      : [];
+  } catch {
+    return [];
+  }
+}
 
 function loadSavedShippingInfo(): SavedShippingInfo | null {
   try {
@@ -277,6 +299,7 @@ interface PersistedState {
   products: Product[];
   catalogClearedByAdmin: boolean;
   orders: StoreOrder[];
+  reviews: StoreReview[];
   registeredUsers: RegisteredUser[];
   emailCampaigns: DailyEmailCampaign[];
   emailRecords: AdminEmailRecord[];
@@ -296,6 +319,7 @@ function loadLocalState(): PersistedState {
         products: INITIAL_PRODUCTS,
         catalogClearedByAdmin: false,
         orders: INITIAL_ORDERS,
+        reviews: [],
         registeredUsers: INITIAL_REGISTERED_USERS,
         emailCampaigns: [],
         emailRecords: INITIAL_EMAIL_RECORDS,
@@ -345,6 +369,7 @@ function loadLocalState(): PersistedState {
       products: mergedProducts,
       catalogClearedByAdmin,
       orders: Array.isArray(parsed.orders) ? parsed.orders : INITIAL_ORDERS,
+      reviews: Array.isArray(parsed.reviews) ? parsed.reviews : [],
       registeredUsers: Array.isArray(parsed.registeredUsers)
         ? parsed.registeredUsers
         : INITIAL_REGISTERED_USERS,
@@ -389,6 +414,7 @@ function loadLocalState(): PersistedState {
       products: INITIAL_PRODUCTS,
       catalogClearedByAdmin: false,
       orders: INITIAL_ORDERS,
+      reviews: [],
       registeredUsers: INITIAL_REGISTERED_USERS,
       emailCampaigns: [],
       emailRecords: INITIAL_EMAIL_RECORDS,
@@ -444,11 +470,14 @@ export interface NewProductInput {
   lowStockThreshold: number;
   initialSizeStock: Record<SizeKey, number>;
   images?: string[];
+  externalProductUrl?: string;
 }
 
 interface StoreContextValue {
   products: Product[];
   orders: StoreOrder[];
+  reviews: StoreReview[];
+  likedProductIds: string[];
   registeredUsers: RegisteredUser[];
   emailCampaigns: DailyEmailCampaign[];
   emailRecords: AdminEmailRecord[];
@@ -660,6 +689,27 @@ interface StoreContextValue {
   resendVerification: () => Promise<{ ok: boolean; error?: string }>;
   refreshAuthSession: () => Promise<{ ok: boolean; verified: boolean }>;
   signOutAdmin: () => Promise<void>;
+  toggleProductLike: (productId: string) => Promise<void>;
+  adminAdjustProductLikes: (productId: string, nextLikesCount: number) => Promise<void>;
+  adminBoostAllProductLikes: (incrementBy: number) => Promise<void>;
+  addReview: (input: {
+    scope: ReviewScope;
+    productId?: string;
+    authorName: string;
+    location: string;
+    rating: number;
+    title?: string;
+    comment: string;
+    createdAt?: string;
+  }) => Promise<{ ok: boolean; review?: StoreReview; error?: string }>;
+  adminGenerateReviews: (options: {
+    scope: ReviewScope;
+    productId?: string;
+    count: number;
+    minRating?: number;
+    maxRating?: number;
+  }) => Promise<{ ok: boolean; count: number; error?: string }>;
+  deleteReview: (reviewId: string) => Promise<void>;
 }
 
 const StoreContext = createContext<StoreContextValue | null>(null);
@@ -671,6 +721,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     initial.catalogClearedByAdmin
   );
   const [orders, setOrders] = useState<StoreOrder[]>(initial.orders);
+  const [reviews, setReviews] = useState<StoreReview[]>(initial.reviews);
+  const [likedProductIds, setLikedProductIds] = useState<string[]>(() => loadLikedProductIds());
   const [registeredUsers, setRegisteredUsers] = useState<RegisteredUser[]>(initial.registeredUsers);
   const [emailCampaigns, setEmailCampaigns] = useState<DailyEmailCampaign[]>(
     initial.emailCampaigns
@@ -753,6 +805,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   productsRef.current = products;
   const ordersRef = useRef(orders);
   ordersRef.current = orders;
+  const likedProductIdsRef = useRef(likedProductIds);
+  likedProductIdsRef.current = likedProductIds;
   const cartRef = useRef(cart);
   cartRef.current = cart;
   const savedShippingRef = useRef(savedShippingInfo);
@@ -880,6 +934,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         products,
         catalogClearedByAdmin,
         orders,
+        reviews: reviews.slice(0, 200),
         registeredUsers: registeredUsers.slice(0, 200),
         emailCampaigns: emailCampaigns.slice(0, 30),
         emailRecords: emailRecords.slice(0, 120),
@@ -898,6 +953,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     products,
     catalogClearedByAdmin,
     orders,
+    reviews,
     registeredUsers,
     emailCampaigns,
     emailRecords,
@@ -1034,11 +1090,27 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       }
     );
 
+    const unsubReviews = onSnapshot(
+      collection(db, 'reviews'),
+      (snap) => {
+        if (!snap.empty) {
+          const cloudReviews = snap.docs
+            .map((d) => ({ ...(d.data() as StoreReview), id: d.id }))
+            .sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt));
+          setReviews(cloudReviews);
+        }
+      },
+      (error) => {
+        handleFirestoreError(error, OperationType.LIST, 'reviews', false);
+      }
+    );
+
     return () => {
       window.clearTimeout(fallbackTimer);
       finishSync();
       unsubProducts();
       unsubStoreConfig();
+      unsubReviews();
     };
   }, [endRealtimeTask, startRealtimeTask]);
 
@@ -2126,15 +2198,21 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         postalCode: form.postalCode.trim(),
         trackingNumber: trackingCode,
         paymentMethod: form.paymentMethod,
-        items: cart.map((c) => ({
-          productId: c.productId,
-          sku: c.sku,
-          name: c.name,
-          color: c.color,
-          size: c.size,
-          quantity: c.quantity,
-          unitPrice: c.price,
-        })),
+        items: cart.map((c) => {
+          const matchedProd = productsRef.current.find(
+            (p) => p.id === c.productId || p.sku === c.sku
+          );
+          return {
+            productId: c.productId,
+            sku: c.sku,
+            name: c.name,
+            color: c.color,
+            size: c.size,
+            quantity: c.quantity,
+            unitPrice: c.price,
+            image: c.image || matchedProd?.images?.[0],
+          };
+        }),
         subtotal: totals.subtotal,
         shipping: totals.shipping,
         tax: totals.tax,
@@ -2755,9 +2833,11 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       .slice(0, 42);
     const suffix = `${Date.now().toString(36).slice(-4)}${indexOffset > 0 ? `-${indexOffset}` : ''}`;
     const id = `rfh-${slug || 'edition'}-${suffix}`;
-    const cleanImages = (input.images || []).filter(
-      (u) => typeof u === 'string' && (/^https:\/\//i.test(u.trim()) || u.trim().startsWith('/assets/'))
-    );
+    const cleanImages = (input.images || [])
+      .filter((u) => isAllowedProductImageSrc(u))
+      .map((u) => u.trim())
+      .slice(0, 6);
+    const linkCheck = sanitizeOptionalProductUrl(input.externalProductUrl);
     return {
       id,
       sku: input.sku.trim().toUpperCase(),
@@ -2784,6 +2864,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       lowStockThreshold: input.lowStockThreshold,
       featured: true,
       unitsSold: 0,
+      likesCount: 0,
+      ...(linkCheck.ok && linkCheck.url ? { externalProductUrl: linkCheck.url } : {}),
       updatedAt: new Date().toISOString(),
     };
   }, []);
@@ -5172,9 +5254,249 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     [effectiveUser?.email, effectiveUser?.uid, orders, recentOrderIds, savedShippingInfo?.customerEmail]
   );
 
+  const toggleProductLike = useCallback(
+    async (productId: string) => {
+      const target = productsRef.current.find((p) => p.id === productId);
+      if (!target) return;
+
+      const currentlyLiked = likedProductIdsRef.current.includes(productId);
+      const nextLikedIds = currentlyLiked
+        ? likedProductIdsRef.current.filter((id) => id !== productId)
+        : [productId, ...likedProductIdsRef.current].slice(0, 200);
+
+      setLikedProductIds(nextLikedIds);
+      try {
+        window.localStorage.setItem(LIKED_PRODUCTS_STORAGE_KEY, JSON.stringify(nextLikedIds));
+      } catch {
+        // Ignore storage errors
+      }
+
+      const currentCount = typeof target.likesCount === 'number' ? target.likesCount : 0;
+      const nextCount = Math.max(0, currentCount + (currentlyLiked ? -1 : 1));
+      const updatedAt = new Date().toISOString();
+      const updatedProduct: Product = { ...target, likesCount: nextCount, updatedAt };
+
+      setProducts((prev) => prev.map((p) => (p.id === productId ? updatedProduct : p)));
+
+      if (isAdminCloudSynced) {
+        await syncProductToCloud(updatedProduct);
+      } else if (user && user.emailVerified) {
+        try {
+          await updateDoc(doc(db, 'products', productId), {
+            likesCount: nextCount,
+            updatedAt,
+            serverUpdatedAt: serverTimestamp(),
+          });
+        } catch (error) {
+          handleFirestoreError(error, OperationType.UPDATE, `products/${productId}`, false);
+        }
+      }
+    },
+    [isAdminCloudSynced, syncProductToCloud, user]
+  );
+
+  const adminAdjustProductLikes = useCallback(
+    async (productId: string, nextLikesCount: number) => {
+      const target = productsRef.current.find((p) => p.id === productId);
+      if (!target) return;
+
+      const clamped = Math.max(0, Math.min(10_000_000, Math.round(nextLikesCount)));
+      const updatedProduct: Product = {
+        ...target,
+        likesCount: clamped,
+        updatedAt: new Date().toISOString(),
+      };
+
+      setProducts((prev) => prev.map((p) => (p.id === productId ? updatedProduct : p)));
+      await syncProductToCloud(updatedProduct);
+
+      await appendActivity(
+        'product_likes_updated',
+        `Product Likes Updated: ${target.name}`,
+        `Updated like count for ${target.name} (${target.sku}) to ${clamped.toLocaleString()}.`,
+        user?.email || 'Store Admin',
+        'success',
+        productId
+      );
+
+      showToast(`${target.name} now has ${clamped.toLocaleString()} likes.`, 'success');
+    },
+    [appendActivity, showToast, syncProductToCloud, user?.email]
+  );
+
+  const adminBoostAllProductLikes = useCallback(
+    async (incrementBy: number) => {
+      const delta = Math.max(1, Math.min(5000, Math.round(incrementBy)));
+      const currentList = productsRef.current;
+      if (currentList.length === 0) return;
+
+      const now = new Date().toISOString();
+      const updatedList = currentList.map((p) => ({
+        ...p,
+        likesCount: Math.min(10_000_000, (typeof p.likesCount === 'number' ? p.likesCount : 0) + delta),
+        updatedAt: now,
+      }));
+
+      setProducts(updatedList);
+      for (const prod of updatedList) {
+        await syncProductToCloud(prod);
+      }
+
+      await appendActivity(
+        'product_likes_updated',
+        `Bulk Likes Added (+${delta} per product)`,
+        `Added +${delta} likes across ${updatedList.length} catalog products.`,
+        user?.email || 'Store Admin',
+        'success'
+      );
+
+      showToast(`Added +${delta} likes to all ${updatedList.length} products.`, 'success');
+    },
+    [appendActivity, showToast, syncProductToCloud, user?.email]
+  );
+
+  const addReview = useCallback(
+    async (input: {
+      scope: ReviewScope;
+      productId?: string;
+      authorName: string;
+      location: string;
+      rating: number;
+      title?: string;
+      comment: string;
+      createdAt?: string;
+    }): Promise<{ ok: boolean; review?: StoreReview; error?: string }> => {
+      const check = validateReviewInput(input);
+      if (!check.valid) {
+        return { ok: false, error: check.error };
+      }
+
+      const parsedDate = input.createdAt ? new Date(input.createdAt) : new Date();
+      const isoDate = Number.isNaN(parsedDate.getTime())
+        ? new Date().toISOString()
+        : parsedDate.toISOString();
+
+      const newReview: StoreReview = {
+        id: `rev-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`,
+        scope: input.scope,
+        ...(input.scope === 'product' && input.productId ? { productId: input.productId } : {}),
+        authorName: input.authorName.trim(),
+        location: input.location.trim(),
+        rating: Math.max(1, Math.min(5, Math.round(input.rating))),
+        ...(input.title && input.title.trim() ? { title: input.title.trim() } : {}),
+        comment: input.comment.trim(),
+        createdAt: isoDate,
+      };
+
+      setReviews((prev) =>
+        [newReview, ...prev].sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt))
+      );
+
+      if (isAdminCloudSynced || Boolean(user && user.emailVerified)) {
+        try {
+          await setDoc(
+            doc(db, 'reviews', newReview.id),
+            stripUndefinedDeep({
+              ...newReview,
+              serverCreatedAt: serverTimestamp(),
+            })
+          );
+        } catch (error) {
+          handleFirestoreError(error, OperationType.WRITE, `reviews/${newReview.id}`, false);
+        }
+      }
+
+      showToast('Thank you! Your review has been published.', 'success');
+      return { ok: true, review: newReview };
+    },
+    [isAdminCloudSynced, showToast, user]
+  );
+
+  const adminGenerateReviews = useCallback(
+    async (options: {
+      scope: ReviewScope;
+      productId?: string;
+      count: number;
+      minRating?: number;
+      maxRating?: number;
+    }): Promise<{ ok: boolean; count: number; error?: string }> => {
+      const targetProduct =
+        options.scope === 'product'
+          ? productsRef.current.find((p) => p.id === options.productId) ?? null
+          : null;
+
+      if (options.scope === 'product' && !targetProduct) {
+        return { ok: false, count: 0, error: 'Please select a product first.' };
+      }
+
+      const generated = generateRealisticReviews({
+        scope: options.scope,
+        product: targetProduct,
+        count: options.count,
+        minRating: options.minRating ?? 4,
+        maxRating: options.maxRating ?? 5,
+      });
+
+      setReviews((prev) =>
+        [...generated, ...prev].sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt))
+      );
+
+      if (isAdminCloudSynced) {
+        for (const rev of generated) {
+          try {
+            await setDoc(
+              doc(db, 'reviews', rev.id),
+              stripUndefinedDeep({
+                ...rev,
+                serverCreatedAt: serverTimestamp(),
+              })
+            );
+          } catch (error) {
+            handleFirestoreError(error, OperationType.WRITE, `reviews/${rev.id}`, false);
+          }
+        }
+      }
+
+      await appendActivity(
+        'review_added',
+        `Published ${generated.length} ${options.scope === 'product' ? 'Product' : 'Store'} Review${generated.length === 1 ? '' : 's'}`,
+        targetProduct
+          ? `Added ${generated.length} customer review${generated.length === 1 ? '' : 's'} to ${targetProduct.name}.`
+          : `Added ${generated.length} storefront customer review${generated.length === 1 ? '' : 's'}.`,
+        user?.email || 'Store Admin',
+        'success',
+        targetProduct?.id
+      );
+
+      showToast(
+        `Published ${generated.length} review${generated.length === 1 ? '' : 's'} to ${targetProduct ? targetProduct.name : 'Store Reviews'}.`,
+        'success'
+      );
+      return { ok: true, count: generated.length };
+    },
+    [appendActivity, isAdminCloudSynced, showToast, user?.email]
+  );
+
+  const deleteReview = useCallback(
+    async (reviewId: string) => {
+      setReviews((prev) => prev.filter((r) => r.id !== reviewId));
+      if (isAdminCloudSynced) {
+        try {
+          await deleteDoc(doc(db, 'reviews', reviewId));
+        } catch (error) {
+          handleFirestoreError(error, OperationType.DELETE, `reviews/${reviewId}`, false);
+        }
+      }
+      showToast('Review deleted.', 'default');
+    },
+    [isAdminCloudSynced, showToast]
+  );
+
   const value: StoreContextValue = {
     products,
     orders,
+    reviews,
+    likedProductIds,
     registeredUsers,
     emailCampaigns,
     emailRecords,
@@ -5271,6 +5593,12 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     resendVerification,
     refreshAuthSession,
     signOutAdmin,
+    toggleProductLike,
+    adminAdjustProductLikes,
+    adminBoostAllProductLikes,
+    addReview,
+    adminGenerateReviews,
+    deleteReview,
   };
 
   return <StoreContext.Provider value={value}>{children}</StoreContext.Provider>;

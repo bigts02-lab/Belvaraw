@@ -3,6 +3,7 @@ import {
   AlertTriangle,
   Github,
   Image as ImageIcon,
+  Link as LinkIcon,
   Loader2,
   Minus,
   Plus,
@@ -11,6 +12,7 @@ import {
   Search,
   Tag,
   Trash2,
+  Upload,
   X,
 } from 'lucide-react';
 import { useStore } from '../context/StoreContext';
@@ -28,6 +30,7 @@ import {
   getEffectiveThreshold,
   getStockStatus,
 } from '../utils/inventoryLogic';
+import { compressImageFileToDataUrl, sanitizeOptionalProductUrl } from '../utils/reviewsLogic';
 import { AdminGitHubImportModal } from './AdminGitHubImportModal';
 import { GarmentVisual } from './GarmentVisual';
 
@@ -117,6 +120,9 @@ export function AdminInventoryPanel() {
   const [newThreshold, setNewThreshold] = useState('6');
   const [newUnitsPerSize, setNewUnitsPerSize] = useState('4');
   const [newDesc, setNewDesc] = useState('');
+  const [newImages, setNewImages] = useState<string[]>([]);
+  const [uploadingImages, setUploadingImages] = useState(false);
+  const [newExternalLink, setNewExternalLink] = useState('');
   const [createError, setCreateError] = useState('');
 
   const attentionProducts = useMemo(() => {
@@ -147,6 +153,32 @@ export function AdminInventoryPanel() {
     });
   }, [products, search, statusFilter, alertSettings.globalThreshold]);
 
+  const handleDeviceImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = e.target.files;
+    if (!files || files.length === 0) return;
+    setCreateError('');
+    setUploadingImages(true);
+    try {
+      const remainingSlots = Math.max(0, 6 - newImages.length);
+      const selectedFiles = Array.from(files).slice(0, remainingSlots);
+      const processed: string[] = [];
+      for (const file of selectedFiles) {
+        const dataUrl = await compressImageFileToDataUrl(file);
+        processed.push(dataUrl);
+      }
+      if (processed.length > 0) {
+        setNewImages((prev) => [...prev, ...processed].slice(0, 6));
+      }
+    } catch (err) {
+      setCreateError(
+        err instanceof Error ? err.message : 'Unable to load one of the selected images.'
+      );
+    } finally {
+      setUploadingImages(false);
+      e.target.value = '';
+    }
+  };
+
   const handleCreateProduct = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!newName.trim() || !newSku.trim()) {
@@ -159,6 +191,12 @@ export function AdminInventoryPanel() {
       setCreateError('Enter a valid retail price.');
       return;
     }
+    const linkCheck = sanitizeOptionalProductUrl(newExternalLink);
+    if (!linkCheck.ok) {
+      setCreateError(linkCheck.error || 'Please enter a valid product link.');
+      return;
+    }
+
     const perSize = Math.max(0, Math.min(200, Math.floor(Number(newUnitsPerSize) || 0)));
     const initialSizeStock: Record<SizeKey, number> = {
       S: perSize,
@@ -186,11 +224,15 @@ export function AdminInventoryPanel() {
       colorHex: newColorHex,
       lowStockThreshold: Math.max(1, Math.floor(Number(newThreshold) || 6)),
       initialSizeStock,
+      images: newImages,
+      externalProductUrl: linkCheck.url,
     });
 
     setNewName('');
     setNewSku('');
     setNewDesc('');
+    setNewImages([]);
+    setNewExternalLink('');
     setCreateError('');
     setShowCreateModal(false);
   };
@@ -1061,6 +1103,110 @@ export function AdminInventoryPanel() {
               </div>
             </div>
 
+            {/* Product Images from Device */}
+            <div className="space-y-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <label
+                  htmlFor="new-prod-images"
+                  className="block text-sm font-medium text-[#0A0A0A]"
+                >
+                  Product Images from Device ({newImages.length}/6)
+                </label>
+                {newImages.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setNewImages([])}
+                    className="text-xs text-red-600 hover:underline cursor-pointer"
+                  >
+                    Clear All
+                  </button>
+                )}
+              </div>
+
+              <label
+                htmlFor="new-prod-images"
+                className={`flex flex-col items-center justify-center gap-1.5 border border-dashed border-[#94A3B8] hover:border-[#0A0A0A] rounded-md p-4 bg-[#F8FAFC] text-center cursor-pointer transition-colors ${
+                  newImages.length >= 6 ? 'opacity-50 pointer-events-none' : ''
+                }`}
+              >
+                {uploadingImages ? (
+                  <Loader2 className="w-5 h-5 text-[#1D4ED8] animate-spin" aria-hidden="true" />
+                ) : (
+                  <Upload className="w-5 h-5 text-[#475569]" aria-hidden="true" />
+                )}
+                <span className="text-xs font-semibold text-[#0A0A0A]">
+                  {uploadingImages
+                    ? 'Optimizing selected images...'
+                    : 'Select Product Images from Device'}
+                </span>
+                <span className="text-[11px] text-[#64748B]">
+                  Choose up to 6 JPG, PNG, or WebP photos from your phone or computer
+                </span>
+                <input
+                  id="new-prod-images"
+                  data-testid="admin-product-image-upload"
+                  type="file"
+                  accept="image/*"
+                  multiple
+                  disabled={uploadingImages || newImages.length >= 6}
+                  onChange={handleDeviceImageUpload}
+                  className="sr-only"
+                />
+              </label>
+
+              {newImages.length > 0 && (
+                <div className="grid grid-cols-3 sm:grid-cols-6 gap-2 pt-1">
+                  {newImages.map((src, idx) => (
+                    <div
+                      key={`${idx}-${src.slice(0, 24)}`}
+                      className="relative aspect-square border border-[#CBD5E1] rounded overflow-hidden bg-[#F8FAFC] group"
+                    >
+                      <img
+                        src={src}
+                        alt={`Selected product photo ${idx + 1}`}
+                        className="w-full h-full object-cover"
+                      />
+                      {idx === 0 && (
+                        <span className="absolute bottom-0 inset-x-0 bg-black/75 text-white text-[9px] uppercase tracking-[0.1em] text-center py-0.5">
+                          Primary
+                        </span>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setNewImages((prev) => prev.filter((_, i) => i !== idx))
+                        }
+                        aria-label={`Remove selected image ${idx + 1}`}
+                        className="absolute top-1 right-1 w-5 h-5 bg-black/75 text-white rounded-full inline-flex items-center justify-center hover:bg-red-600 cursor-pointer"
+                      >
+                        <X className="w-3 h-3" />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            {/* Optional Product Link */}
+            <div>
+              <label
+                htmlFor="new-prod-link"
+                className="flex items-center gap-1.5 text-sm font-medium text-[#0A0A0A] mb-1.5"
+              >
+                <LinkIcon className="w-3.5 h-3.5 text-[#64748B]" aria-hidden="true" />
+                <span>Product Link (Optional)</span>
+              </label>
+              <input
+                id="new-prod-link"
+                data-testid="admin-product-link-input"
+                type="url"
+                value={newExternalLink}
+                onChange={(e) => setNewExternalLink(e.target.value)}
+                placeholder="https://example.com/product (optional)"
+                className="w-full h-10 px-3 rounded-md border border-[#CBD5E1] text-sm text-[#0A0A0A] placeholder:text-[#94A3B8] focus:outline-none focus:border-[#1D4ED8]"
+              />
+            </div>
+
             <div>
               <label htmlFor="new-prod-desc" className="block text-sm font-medium text-[#0A0A0A] mb-1.5">
                 Editorial Description
@@ -1085,7 +1231,9 @@ export function AdminInventoryPanel() {
               </button>
               <button
                 type="submit"
-                className="px-5 py-2.5 rounded-md bg-[#1D4ED8] text-white text-sm font-medium hover:bg-[#1E40AF] cursor-pointer"
+                disabled={uploadingImages}
+                data-testid="admin-publish-product-btn"
+                className="px-5 py-2.5 rounded-md bg-[#1D4ED8] text-white text-sm font-medium hover:bg-[#1E40AF] disabled:opacity-50 cursor-pointer"
               >
                 Publish Product
               </button>
