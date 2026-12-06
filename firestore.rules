@@ -1,0 +1,418 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Pillar 1: Global Default-Deny Safety Net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Global Primitives
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isAdmin() {
+      return isVerified() && (
+        request.auth.token.email == 'rawmarket360@gmail.com' ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    // Validation Blueprint: Product
+    function isValidProduct(data) {
+      return data.keys().hasAll([
+          'id', 'sku', 'name', 'category', 'price', 'sizeStock', 'lowStockThreshold', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'sku', 'name', 'category', 'collection', 'price', 'originalPrice', 'discountPercent', 'costPrice',
+          'description', 'artworkType', 'images', 'colors', 'sizes', 'sizeStock',
+          'lowStockThreshold', 'featured', 'unitsSold', 'updatedAt', 'serverUpdatedAt'
+        ]) &&
+        isValidId(data.id) &&
+        data.sku is string && data.sku.size() >= 1 && data.sku.size() <= 64 &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 160 &&
+        data.category is string && data.category.size() >= 1 && data.category.size() <= 48 &&
+        data.price is number && data.price >= 0 && data.price <= 1000000 &&
+        (!('originalPrice' in data) || (data.originalPrice is number && data.originalPrice >= 0 && data.originalPrice <= 1000000)) &&
+        (!('discountPercent' in data) || (data.discountPercent is number && data.discountPercent >= 0 && data.discountPercent <= 95)) &&
+        data.sizeStock is map &&
+        data.lowStockThreshold is number && data.lowStockThreshold >= 0 && data.lowStockThreshold <= 10000 &&
+        data.updatedAt is string && data.updatedAt.size() >= 1 && data.updatedAt.size() <= 64 &&
+        (!('collection' in data) || (data.collection is string && data.collection.size() <= 80)) &&
+        (!('costPrice' in data) || (data.costPrice is number && data.costPrice >= 0 && data.costPrice <= 1000000)) &&
+        (!('description' in data) || (data.description is string && data.description.size() <= 1200)) &&
+        (!('artworkType' in data) || (data.artworkType is string && data.artworkType.size() <= 48)) &&
+        (!('images' in data) || (data.images is list && data.images.size() <= 8)) &&
+        (!('colors' in data) || (data.colors is list && data.colors.size() <= 10)) &&
+        (!('sizes' in data) || (data.sizes is list && data.sizes.size() <= 10)) &&
+        (!('featured' in data) || data.featured is bool) &&
+        (!('unitsSold' in data) || (data.unitsSold is number && data.unitsSold >= 0)) &&
+        (!('serverUpdatedAt' in data) || data.serverUpdatedAt == request.time);
+    }
+
+    // Validation Blueprint: Order
+    function isValidOrder(data) {
+      return data.keys().hasAll([
+          'id', 'userId', 'orderNumber', 'customerName', 'customerEmail', 'items', 'total', 'status', 'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'userId', 'orderNumber', 'customerName', 'customerEmail', 'customerPhone',
+          'shippingAddress', 'city', 'country', 'postalCode', 'trackingNumber', 'paymentMethod', 'items',
+          'subtotal', 'shipping', 'tax', 'total', 'currency', 'status', 'createdAt', 'serverCreatedAt', 'updatedAt'
+        ]) &&
+        isValidId(data.id) &&
+        data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+        data.orderNumber is string && data.orderNumber.size() >= 1 && data.orderNumber.size() <= 32 &&
+        data.customerName is string && data.customerName.size() >= 1 && data.customerName.size() <= 120 &&
+        data.customerEmail is string && data.customerEmail.size() >= 3 && data.customerEmail.size() <= 254 &&
+        data.items is list && data.items.size() >= 1 && data.items.size() <= 25 &&
+        data.total is number && data.total >= 0 && data.total <= 1000000 &&
+        data.status in ['processing', 'approved', 'packed', 'shipped', 'delivered', 'declined', 'cancelled'] &&
+        data.createdAt is string && data.createdAt.size() >= 1 && data.createdAt.size() <= 64 &&
+        (!('customerPhone' in data) || (data.customerPhone is string && data.customerPhone.size() <= 40)) &&
+        (!('shippingAddress' in data) || (data.shippingAddress is string && data.shippingAddress.size() <= 240)) &&
+        (!('city' in data) || (data.city is string && data.city.size() <= 100)) &&
+        (!('country' in data) || (data.country is string && data.country.size() <= 80)) &&
+        (!('postalCode' in data) || (data.postalCode is string && data.postalCode.size() <= 24)) &&
+        (!('trackingNumber' in data) || (data.trackingNumber is string && data.trackingNumber.size() <= 64)) &&
+        (!('paymentMethod' in data) || data.paymentMethod in ['card', 'cod', 'paystack', 'flutterwave', 'stripe', 'paypal', 'bank_transfer']) &&
+        (!('currency' in data) || data.currency in ['NGN', 'USD', 'GBP']) &&
+        (!('subtotal' in data) || (data.subtotal is number && data.subtotal >= 0)) &&
+        (!('shipping' in data) || (data.shipping is number && data.shipping >= 0)) &&
+        (!('tax' in data) || (data.tax is number && data.tax >= 0)) &&
+        (!('serverCreatedAt' in data) || data.serverCreatedAt is timestamp) &&
+        (!('updatedAt' in data) || data.updatedAt == request.time);
+    }
+
+    // Validation Blueprint: StoreActivity
+    function isValidActivity(data) {
+      return data.keys().hasAll(['id', 'type', 'title', 'detail', 'actor', 'severity', 'createdAt']) &&
+        data.keys().hasOnly([
+          'id', 'type', 'title', 'detail', 'actor', 'productId', 'severity', 'createdAt', 'serverCreatedAt'
+        ]) &&
+        isValidId(data.id) &&
+        data.type is string && data.type.size() >= 1 && data.type.size() <= 48 &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 160 &&
+        data.detail is string && data.detail.size() >= 1 && data.detail.size() <= 600 &&
+        data.actor is string && data.actor.size() >= 1 && data.actor.size() <= 120 &&
+        data.severity in ['info', 'warning', 'critical', 'success'] &&
+        data.createdAt is string && data.createdAt.size() >= 1 && data.createdAt.size() <= 64 &&
+        (!('productId' in data) || (data.productId is string && data.productId.size() <= 128)) &&
+        (!('serverCreatedAt' in data) || data.serverCreatedAt == request.time);
+    }
+
+    // Validation Blueprint: LowStockAlert
+    function isValidAlert(data) {
+      return data.keys().hasAll([
+          'id', 'productId', 'sku', 'productName', 'recipientEmail',
+          'remainingStock', 'threshold', 'severity', 'deliveryMode', 'subject', 'sentAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'productId', 'sku', 'productName', 'recipientEmail',
+          'remainingStock', 'threshold', 'severity', 'deliveryMode',
+          'subject', 'textPreview', 'triggerSource', 'sentAt', 'serverSentAt'
+        ]) &&
+        isValidId(data.id) &&
+        isValidId(data.productId) &&
+        data.sku is string && data.sku.size() >= 1 && data.sku.size() <= 64 &&
+        data.productName is string && data.productName.size() >= 1 && data.productName.size() <= 160 &&
+        data.recipientEmail is string && data.recipientEmail.size() >= 3 && data.recipientEmail.size() <= 254 &&
+        data.remainingStock is number && data.remainingStock >= 0 &&
+        data.threshold is number && data.threshold >= 0 &&
+        data.severity in ['LOW STOCK', 'OUT OF STOCK'] &&
+        data.deliveryMode in ['smtp', 'preview_queue', 'smtp_error'] &&
+        data.subject is string && data.subject.size() >= 1 && data.subject.size() <= 240 &&
+        data.sentAt is string && data.sentAt.size() >= 1 && data.sentAt.size() <= 64 &&
+        (!('textPreview' in data) || (data.textPreview is string && data.textPreview.size() <= 2000)) &&
+        (!('triggerSource' in data) || data.triggerSource in ['checkout', 'admin_adjustment', 'manual_test']) &&
+        (!('serverSentAt' in data) || data.serverSentAt == request.time);
+    }
+
+    // Validation Blueprint: AlertSettings (Transactions, Activities, Reminders & Low-Stock Email Rules)
+    function isValidAlertSettings(data) {
+      return data.keys().hasAll([
+          'recipientEmail', 'globalThreshold', 'autoSendEnabled', 'includeOutOfStock', 'digestFrequency', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'recipientEmail', 'globalThreshold', 'autoSendEnabled', 'includeOutOfStock',
+          'notifyTransactions', 'notifyActivities', 'autoReminderEnabled', 'reminderIntervalHours',
+          'digestFrequency', 'updatedAt', 'serverUpdatedAt'
+        ]) &&
+        data.recipientEmail is string && data.recipientEmail.size() <= 254 &&
+        data.globalThreshold is number && data.globalThreshold >= 1 && data.globalThreshold <= 1000 &&
+        data.autoSendEnabled is bool &&
+        data.includeOutOfStock is bool &&
+        (!('notifyTransactions' in data) || data.notifyTransactions is bool) &&
+        (!('notifyActivities' in data) || data.notifyActivities is bool) &&
+        (!('autoReminderEnabled' in data) || data.autoReminderEnabled is bool) &&
+        (!('reminderIntervalHours' in data) || (data.reminderIntervalHours is number && data.reminderIntervalHours >= 1 && data.reminderIntervalHours <= 72)) &&
+        data.digestFrequency in ['instant', 'hourly'] &&
+        data.updatedAt is string && data.updatedAt.size() >= 1 && data.updatedAt.size() <= 64 &&
+        (!('serverUpdatedAt' in data) || data.serverUpdatedAt == request.time);
+    }
+
+    // Validation Blueprint: Public Store Configuration (Currency, Contact Info, Categories, Auth Methods & Non-Secret Payment Providers)
+    function isValidStoreConfig(data) {
+      return data.keys().hasAll(['currency', 'exchangeRates', 'contact', 'updatedAt']) &&
+        data.keys().hasOnly(['currency', 'exchangeRates', 'contact', 'payments', 'categories', 'authMethods', 'updatedAt', 'serverUpdatedAt']) &&
+        data.currency in ['NGN', 'USD', 'GBP'] &&
+        data.exchangeRates is map &&
+        data.contact is map &&
+        (!('payments' in data) || data.payments is map) &&
+        (!('categories' in data) || (data.categories is list && data.categories.size() <= 40)) &&
+        (!('authMethods' in data) || (
+          data.authMethods is map &&
+          data.authMethods.keys().hasOnly(['emailPasswordEnabled', 'emailCodeEnabled', 'googleEnabled']) &&
+          (!('emailPasswordEnabled' in data.authMethods) || data.authMethods.emailPasswordEnabled is bool) &&
+          (!('emailCodeEnabled' in data.authMethods) || data.authMethods.emailCodeEnabled is bool) &&
+          (!('googleEnabled' in data.authMethods) || data.authMethods.googleEnabled is bool)
+        )) &&
+        data.updatedAt is string && data.updatedAt.size() >= 1 && data.updatedAt.size() <= 64 &&
+        (!('serverUpdatedAt' in data) || data.serverUpdatedAt == request.time);
+    }
+
+    // Validation Blueprint: RegisteredUser (PII-isolated customer directory)
+    function isValidUser(data) {
+      return data.keys().hasAll(['id', 'uid', 'name', 'email', 'subscribedToEmails', 'source', 'createdAt']) &&
+        data.keys().hasOnly([
+          'id', 'uid', 'name', 'email', 'phone', 'shippingAddress', 'city', 'country', 'postalCode',
+          'savedAddresses', 'activeCartProductIds', 'preferredCurrency',
+          'subscribedToEmails', 'source', 'createdAt', 'lastActiveAt', 'serverCreatedAt', 'serverUpdatedAt'
+        ]) &&
+        isValidId(data.id) &&
+        data.uid is string && data.uid.size() >= 1 && data.uid.size() <= 128 &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 120 &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 254 &&
+        data.subscribedToEmails is bool &&
+        data.source in ['signup', 'checkout', 'admin'] &&
+        data.createdAt is string && data.createdAt.size() >= 1 && data.createdAt.size() <= 64 &&
+        (!('phone' in data) || (data.phone is string && data.phone.size() <= 40)) &&
+        (!('shippingAddress' in data) || (data.shippingAddress is string && data.shippingAddress.size() <= 240)) &&
+        (!('city' in data) || (data.city is string && data.city.size() <= 100)) &&
+        (!('country' in data) || (data.country is string && data.country.size() <= 80)) &&
+        (!('postalCode' in data) || (data.postalCode is string && data.postalCode.size() <= 24)) &&
+        (!('savedAddresses' in data) || (data.savedAddresses is list && data.savedAddresses.size() <= 10 && (data.savedAddresses.size() == 0 || data.savedAddresses[0] is map))) &&
+        (!('activeCartProductIds' in data) || (data.activeCartProductIds is list && data.activeCartProductIds.size() <= 25 && (data.activeCartProductIds.size() == 0 || data.activeCartProductIds[0] is string))) &&
+        (!('preferredCurrency' in data) || data.preferredCurrency in ['NGN', 'USD', 'GBP']) &&
+        (!('lastActiveAt' in data) || (data.lastActiveAt is string && data.lastActiveAt.size() <= 64)) &&
+        (!('serverCreatedAt' in data) || data.serverCreatedAt is timestamp) &&
+        (!('serverUpdatedAt' in data) || data.serverUpdatedAt == request.time);
+    }
+
+    // Validation Blueprint: DailyEmailCampaign (Admin-only branded email broadcast records)
+    function isValidEmailCampaign(data) {
+      return data.keys().hasAll([
+          'id', 'campaignDate', 'themeKey', 'themeLabel', 'subject', 'status', 'recipientCount', 'htmlBody', 'textBody', 'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'campaignDate', 'editionNumber', 'themeKey', 'themeLabel', 'subject', 'preheader', 'status',
+          'adminNotifiedEmail', 'adminNotifiedAt', 'adminDeliveryMode', 'reminderCount', 'lastReminderAt',
+          'authorizedBy', 'authorizedAt', 'recipientCount', 'currencyBreakdown', 'featuredProductIds', 'linkCount',
+          'htmlBody', 'textBody', 'createdAt', 'serverCreatedAt', 'serverUpdatedAt'
+        ]) &&
+        isValidId(data.id) &&
+        data.campaignDate is string && data.campaignDate.size() >= 4 && data.campaignDate.size() <= 20 &&
+        (!('editionNumber' in data) || (data.editionNumber is number && data.editionNumber >= 1 && data.editionNumber <= 20)) &&
+        data.themeKey is string && data.themeKey.size() >= 1 && data.themeKey.size() <= 64 &&
+        data.themeLabel is string && data.themeLabel.size() >= 1 && data.themeLabel.size() <= 100 &&
+        data.subject is string && data.subject.size() >= 1 && data.subject.size() <= 240 &&
+        data.status in ['pending_authorization', 'authorized_sent', 'archived'] &&
+        data.recipientCount is number && data.recipientCount >= 0 && data.recipientCount <= 100000 &&
+        (!('currencyBreakdown' in data) || data.currencyBreakdown is map) &&
+        data.htmlBody is string && data.htmlBody.size() >= 1 && data.htmlBody.size() <= 250000 &&
+        data.textBody is string && data.textBody.size() >= 1 && data.textBody.size() <= 60000 &&
+        data.createdAt is string && data.createdAt.size() >= 1 && data.createdAt.size() <= 64 &&
+        (!('preheader' in data) || (data.preheader is string && data.preheader.size() <= 280)) &&
+        (!('adminNotifiedEmail' in data) || (data.adminNotifiedEmail is string && data.adminNotifiedEmail.size() <= 254)) &&
+        (!('adminNotifiedAt' in data) || (data.adminNotifiedAt is string && data.adminNotifiedAt.size() <= 64)) &&
+        (!('adminDeliveryMode' in data) || data.adminDeliveryMode in ['smtp', 'preview_queue', 'smtp_error', 'not_sent']) &&
+        (!('reminderCount' in data) || (data.reminderCount is number && data.reminderCount >= 0 && data.reminderCount <= 100)) &&
+        (!('lastReminderAt' in data) || (data.lastReminderAt is string && data.lastReminderAt.size() <= 64)) &&
+        (!('authorizedBy' in data) || (data.authorizedBy is string && data.authorizedBy.size() <= 254)) &&
+        (!('authorizedAt' in data) || (data.authorizedAt is string && data.authorizedAt.size() <= 64)) &&
+        (!('featuredProductIds' in data) || (data.featuredProductIds is list && data.featuredProductIds.size() <= 8)) &&
+        (!('linkCount' in data) || (data.linkCount is number && data.linkCount >= 0 && data.linkCount <= 200)) &&
+        (!('serverCreatedAt' in data) || data.serverCreatedAt is timestamp) &&
+        (!('serverUpdatedAt' in data) || data.serverUpdatedAt == request.time);
+    }
+
+    // Validation Blueprint: AdminEmailRecord (Sent & Received Admin Mail Archive)
+    function isValidEmailRecord(data) {
+      return data.keys().hasAll([
+          'id', 'direction', 'folder', 'category', 'fromEmail', 'toEmail',
+          'subject', 'textBody', 'deliveryMode', 'status', 'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'direction', 'folder', 'category', 'fromEmail', 'fromName', 'toEmail',
+          'recipientCount', 'subject', 'textBody', 'htmlBody', 'deliveryMode', 'status',
+          'campaignId', 'editionNumber', 'createdAt', 'serverCreatedAt', 'serverUpdatedAt'
+        ]) &&
+        isValidId(data.id) &&
+        data.direction in ['sent', 'received'] &&
+        data.folder in ['sent_to_admin', 'sent_to_users', 'received_admin'] &&
+        data.category in [
+          'daily_branded_preview', 'daily_reminder', 'daily_broadcast',
+          'transaction', 'activity', 'low_stock', 'inbound_inquiry', 'admin_reply',
+          'cart_added', 'cart_discount', 'test'
+        ] &&
+        data.fromEmail is string && data.fromEmail.size() >= 1 && data.fromEmail.size() <= 254 &&
+        (!('fromName' in data) || (data.fromName is string && data.fromName.size() <= 120)) &&
+        data.toEmail is string && data.toEmail.size() >= 1 && data.toEmail.size() <= 254 &&
+        (!('recipientCount' in data) || (data.recipientCount is number && data.recipientCount >= 0 && data.recipientCount <= 100000)) &&
+        data.subject is string && data.subject.size() >= 1 && data.subject.size() <= 240 &&
+        data.textBody is string && data.textBody.size() >= 1 && data.textBody.size() <= 60000 &&
+        (!('htmlBody' in data) || (data.htmlBody is string && data.htmlBody.size() <= 250000)) &&
+        data.deliveryMode in ['smtp', 'preview_queue', 'smtp_error', 'inbound'] &&
+        data.status in ['delivered', 'queued', 'unread', 'read', 'failed'] &&
+        (!('campaignId' in data) || (data.campaignId is string && data.campaignId.size() <= 128)) &&
+        (!('editionNumber' in data) || (data.editionNumber is number && data.editionNumber >= 1 && data.editionNumber <= 20)) &&
+        data.createdAt is string && data.createdAt.size() >= 1 && data.createdAt.size() <= 64 &&
+        (!('serverCreatedAt' in data) || data.serverCreatedAt is timestamp) &&
+        (!('serverUpdatedAt' in data) || data.serverUpdatedAt == request.time);
+    }
+
+    // Public connection health check document
+    match /test/connection {
+      allow get: if true;
+    }
+
+    // Catalog Products: public storefront read, verified admin writes
+    match /products/{productId} {
+      allow get: if isValidId(productId);
+      allow list: if true;
+      allow create: if isAdmin() && isValidId(productId) && isValidProduct(incoming()) && incoming().id == productId;
+      allow update: if isAdmin() && isValidId(productId) && isValidProduct(incoming()) &&
+        incoming().id == existing().id;
+      allow delete: if isAdmin() && isValidId(productId);
+    }
+
+    // Orders: PII-isolated — owner or verified admin only
+    match /orders/{orderId} {
+      allow get: if isValidId(orderId) && (isAdmin() || (isVerified() && existing().userId == request.auth.uid));
+      allow list: if isAdmin() || (isVerified() && resource.data.userId == request.auth.uid);
+      allow create: if isVerified() && isValidId(orderId) && isValidOrder(incoming()) &&
+        incoming().id == orderId &&
+        (!('serverCreatedAt' in incoming()) || incoming().serverCreatedAt == request.time) &&
+        (isAdmin() || incoming().userId == request.auth.uid);
+      allow update: if isVerified() && isValidId(orderId) && isValidOrder(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().userId == existing().userId &&
+        incoming().createdAt == existing().createdAt &&
+        (!('serverCreatedAt' in existing()) || incoming().serverCreatedAt == existing().serverCreatedAt) && (
+          isAdmin() ||
+          (existing().userId == request.auth.uid &&
+           !(existing().status in ['delivered', 'cancelled']) &&
+           incoming().status == 'cancelled' &&
+           incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']))
+        );
+      allow delete: if isAdmin() && isValidId(orderId);
+    }
+
+    // Real-Time Store Activity Log: verified admin only
+    match /activities/{activityId} {
+      allow get: if isAdmin() && isValidId(activityId);
+      allow list: if isAdmin();
+      allow create: if isAdmin() && isValidId(activityId) && isValidActivity(incoming()) && incoming().id == activityId;
+      allow update: if false;
+      allow delete: if isAdmin() && isValidId(activityId);
+    }
+
+    // Low-Stock Email Alert Logs: verified admin only
+    match /alerts/{alertId} {
+      allow get: if isAdmin() && isValidId(alertId);
+      allow list: if isAdmin();
+      allow create: if isAdmin() && isValidId(alertId) && isValidAlert(incoming()) && incoming().id == alertId;
+      allow update: if false;
+      allow delete: if isAdmin() && isValidId(alertId);
+    }
+
+    // Public Store Configuration (Currency & Contact Info): public storefront read, verified admin writes
+    match /settings/store_config {
+      allow get: if true;
+      allow create: if isAdmin() && isValidStoreConfig(incoming());
+      allow update: if isAdmin() && isValidStoreConfig(incoming());
+      allow delete: if false;
+    }
+
+    // Automated Alert Settings: verified admin only
+    match /settings/{settingId} {
+      allow get: if isAdmin() && isValidId(settingId) && settingId != 'store_config';
+      allow list: if isAdmin();
+      allow create: if isAdmin() && isValidId(settingId) && settingId != 'store_config' && isValidAlertSettings(incoming());
+      allow update: if isAdmin() && isValidId(settingId) && settingId != 'store_config' && isValidAlertSettings(incoming());
+      allow delete: if false;
+    }
+
+    // Registered Customer Accounts: strict PII isolation — own account or verified admin only
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isAdmin() || (isVerified() && request.auth.uid == userId));
+      allow list: if isAdmin();
+      allow create: if isVerified() && isValidId(userId) && isValidUser(incoming()) &&
+        incoming().id == userId &&
+        (!('serverCreatedAt' in incoming()) || incoming().serverCreatedAt == request.time) &&
+        (isAdmin() || (request.auth.uid == userId && incoming().uid == request.auth.uid));
+      allow update: if isVerified() && isValidId(userId) && isValidUser(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().uid == existing().uid &&
+        incoming().createdAt == existing().createdAt &&
+        (!('serverCreatedAt' in existing()) || incoming().serverCreatedAt == existing().serverCreatedAt) && (
+          isAdmin() ||
+          (request.auth.uid == userId &&
+           incoming().diff(existing()).affectedKeys().hasOnly(['name', 'phone', 'shippingAddress', 'city', 'country', 'postalCode', 'savedAddresses', 'activeCartProductIds', 'preferredCurrency', 'subscribedToEmails', 'lastActiveAt', 'serverUpdatedAt']))
+        );
+      allow delete: if isAdmin() && isValidId(userId);
+    }
+
+    // Daily Branded Email Campaigns: verified admin only
+    match /email_campaigns/{campaignId} {
+      allow get: if isAdmin() && isValidId(campaignId);
+      allow list: if isAdmin();
+      allow create: if isAdmin() && isValidId(campaignId) && isValidEmailCampaign(incoming()) &&
+        incoming().id == campaignId &&
+        (!('serverCreatedAt' in incoming()) || incoming().serverCreatedAt == request.time);
+      allow update: if isAdmin() && isValidId(campaignId) && isValidEmailCampaign(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().createdAt == existing().createdAt &&
+        (!('serverCreatedAt' in existing()) || incoming().serverCreatedAt == existing().serverCreatedAt);
+      allow delete: if isAdmin() && isValidId(campaignId);
+    }
+
+    // Saved Sent & Received Admin Email Records: verified admin only
+    match /email_records/{recordId} {
+      allow get: if isAdmin() && isValidId(recordId);
+      allow list: if isAdmin();
+      allow create: if isAdmin() && isValidId(recordId) && isValidEmailRecord(incoming()) &&
+        incoming().id == recordId &&
+        (!('serverCreatedAt' in incoming()) || incoming().serverCreatedAt == request.time);
+      allow update: if isAdmin() && isValidId(recordId) && isValidEmailRecord(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().createdAt == existing().createdAt &&
+        (!('serverCreatedAt' in existing()) || incoming().serverCreatedAt == existing().serverCreatedAt);
+      allow delete: if isAdmin() && isValidId(recordId);
+    }
+
+    // Admin Membership Registry: read-only for self/admin, write-protected
+    match /admins/{adminId} {
+      allow get: if isVerified() && isValidId(adminId) && (request.auth.uid == adminId || isAdmin());
+      allow list: if isAdmin();
+      allow write: if false;
+    }
+  }
+}

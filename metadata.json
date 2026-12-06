@@ -1,0 +1,6 @@
+{
+  "name": "Raw Fashion Hub",
+  "description": "Raw Fashion Hub luxury streetwear storefront with Quick View, curated combo sets, and real-time admin inventory analytics with automated low-stock email alerts.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

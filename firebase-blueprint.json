@@ -1,0 +1,271 @@
+{
+  "entities": {
+    "Product": {
+      "title": "Product",
+      "description": "Raw Fashion Hub catalog item with size-level inventory and alert thresholds.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "sku": { "type": "string", "maxLength": 64 },
+        "name": { "type": "string", "maxLength": 160 },
+        "category": { "type": "string", "maxLength": 48 },
+        "collection": { "type": "string", "maxLength": 80 },
+        "price": { "type": "number" },
+        "originalPrice": { "type": "number" },
+        "discountPercent": { "type": "number" },
+        "costPrice": { "type": "number" },
+        "description": { "type": "string", "maxLength": 1200 },
+        "artworkType": { "type": "string", "maxLength": 48 },
+        "images": { "type": "array" },
+        "colors": { "type": "array" },
+        "sizes": { "type": "array" },
+        "sizeStock": { "type": "object" },
+        "lowStockThreshold": { "type": "number" },
+        "featured": { "type": "boolean" },
+        "unitsSold": { "type": "number" },
+        "updatedAt": { "type": "string", "maxLength": 64 },
+        "serverUpdatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "sku", "name", "category", "price", "sizeStock", "lowStockThreshold", "updatedAt"]
+    },
+    "Order": {
+      "title": "Order",
+      "description": "Customer order record containing shipping PII and purchased line items.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "maxLength": 128 },
+        "orderNumber": { "type": "string", "maxLength": 32 },
+        "customerName": { "type": "string", "maxLength": 120 },
+        "customerEmail": { "type": "string", "maxLength": 254 },
+        "customerPhone": { "type": "string", "maxLength": 40 },
+        "shippingAddress": { "type": "string", "maxLength": 240 },
+        "city": { "type": "string", "maxLength": 100 },
+        "country": { "type": "string", "maxLength": 80 },
+        "postalCode": { "type": "string", "maxLength": 24 },
+        "trackingNumber": { "type": "string", "maxLength": 64 },
+        "paymentMethod": { "type": "string", "enum": ["card", "cod", "paystack", "flutterwave", "stripe", "paypal", "bank_transfer"] },
+        "items": { "type": "array" },
+        "subtotal": { "type": "number" },
+        "shipping": { "type": "number" },
+        "tax": { "type": "number" },
+        "total": { "type": "number" },
+        "currency": { "type": "string", "enum": ["NGN", "USD", "GBP"] },
+        "status": { "type": "string", "enum": ["processing", "approved", "packed", "shipped", "delivered", "declined", "cancelled"] },
+        "createdAt": { "type": "string", "maxLength": 64 },
+        "serverCreatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "userId", "orderNumber", "customerName", "customerEmail", "items", "total", "status", "createdAt"]
+    },
+    "StoreActivity": {
+      "title": "StoreActivity",
+      "description": "Real-time audit log of store orders, inventory edits, and alert triggers.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "type": { "type": "string", "maxLength": 48 },
+        "title": { "type": "string", "maxLength": 160 },
+        "detail": { "type": "string", "maxLength": 600 },
+        "actor": { "type": "string", "maxLength": 120 },
+        "productId": { "type": "string", "maxLength": 128 },
+        "severity": { "type": "string", "enum": ["info", "warning", "critical", "success"] },
+        "createdAt": { "type": "string", "maxLength": 64 },
+        "serverCreatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "type", "title", "detail", "actor", "severity", "createdAt"]
+    },
+    "LowStockAlert": {
+      "title": "LowStockAlert",
+      "description": "Record of automated low-stock and out-of-stock email alerts dispatched.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "productId": { "type": "string", "maxLength": 128 },
+        "sku": { "type": "string", "maxLength": 64 },
+        "productName": { "type": "string", "maxLength": 160 },
+        "recipientEmail": { "type": "string", "maxLength": 254 },
+        "remainingStock": { "type": "number" },
+        "threshold": { "type": "number" },
+        "severity": { "type": "string", "enum": ["LOW STOCK", "OUT OF STOCK"] },
+        "deliveryMode": { "type": "string", "enum": ["smtp", "preview_queue", "smtp_error"] },
+        "subject": { "type": "string", "maxLength": 240 },
+        "textPreview": { "type": "string", "maxLength": 2000 },
+        "triggerSource": { "type": "string", "enum": ["checkout", "admin_adjustment", "manual_test"] },
+        "sentAt": { "type": "string", "maxLength": 64 },
+        "serverSentAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "productId", "sku", "productName", "recipientEmail", "remainingStock", "threshold", "severity", "deliveryMode", "subject", "sentAt"]
+    },
+    "AlertSettings": {
+      "title": "AlertSettings",
+      "description": "Admin configuration for transaction, activity, and automated low-stock email notifications.",
+      "type": "object",
+      "properties": {
+        "recipientEmail": { "type": "string", "maxLength": 254 },
+        "globalThreshold": { "type": "number" },
+        "autoSendEnabled": { "type": "boolean" },
+        "includeOutOfStock": { "type": "boolean" },
+        "notifyTransactions": { "type": "boolean" },
+        "notifyActivities": { "type": "boolean" },
+        "autoReminderEnabled": { "type": "boolean" },
+        "reminderIntervalHours": { "type": "number" },
+        "digestFrequency": { "type": "string", "enum": ["instant", "hourly"] },
+        "updatedAt": { "type": "string", "maxLength": 64 },
+        "serverUpdatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["recipientEmail", "globalThreshold", "autoSendEnabled", "includeOutOfStock", "digestFrequency", "updatedAt"]
+    },
+    "StoreConfig": {
+      "title": "StoreConfig",
+      "description": "Public storefront configuration for active currency, studio contact details, managed navigation categories, and non-secret payment provider selection.",
+      "type": "object",
+      "properties": {
+        "currency": { "type": "string", "enum": ["NGN", "USD", "GBP"] },
+        "exchangeRates": { "type": "object" },
+        "contact": { "type": "object" },
+        "payments": { "type": "object" },
+        "categories": { "type": "array" },
+        "authMethods": { "type": "object" },
+        "updatedAt": { "type": "string", "maxLength": 64 },
+        "serverUpdatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["currency", "exchangeRates", "contact", "updatedAt"]
+    },
+    "AdminUser": {
+      "title": "AdminUser",
+      "description": "Allowlisted admin UID document.",
+      "type": "object",
+      "properties": {
+        "email": { "type": "string", "maxLength": 254 },
+        "role": { "type": "string", "enum": ["admin"] }
+      },
+      "required": ["email", "role"]
+    },
+    "RegisteredUser": {
+      "title": "RegisteredUser",
+      "description": "Registered storefront customer profile with PII isolated to self and verified admins.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "uid": { "type": "string", "maxLength": 128 },
+        "name": { "type": "string", "maxLength": 120 },
+        "email": { "type": "string", "maxLength": 254 },
+        "phone": { "type": "string", "maxLength": 40 },
+        "shippingAddress": { "type": "string", "maxLength": 240 },
+        "city": { "type": "string", "maxLength": 100 },
+        "country": { "type": "string", "maxLength": 80 },
+        "postalCode": { "type": "string", "maxLength": 24 },
+        "savedAddresses": { "type": "array" },
+        "activeCartProductIds": { "type": "array" },
+        "preferredCurrency": { "type": "string", "enum": ["NGN", "USD", "GBP"] },
+        "subscribedToEmails": { "type": "boolean" },
+        "source": { "type": "string", "enum": ["signup", "checkout", "admin"] },
+        "createdAt": { "type": "string", "maxLength": 64 },
+        "lastActiveAt": { "type": "string", "maxLength": 64 },
+        "serverCreatedAt": { "type": "string", "format": "date-time" },
+        "serverUpdatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "uid", "name", "email", "subscribedToEmails", "source", "createdAt"]
+    },
+    "DailyEmailCampaign": {
+      "title": "DailyEmailCampaign",
+      "description": "Daily composed branded marketing email (up to 3 sequential editions per day) awaiting admin authorization before broadcast to registered users.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "campaignDate": { "type": "string", "maxLength": 20 },
+        "editionNumber": { "type": "number" },
+        "themeKey": { "type": "string", "maxLength": 64 },
+        "themeLabel": { "type": "string", "maxLength": 100 },
+        "subject": { "type": "string", "maxLength": 240 },
+        "preheader": { "type": "string", "maxLength": 280 },
+        "status": { "type": "string", "enum": ["pending_authorization", "authorized_sent", "archived"] },
+        "adminNotifiedEmail": { "type": "string", "maxLength": 254 },
+        "adminNotifiedAt": { "type": "string", "maxLength": 64 },
+        "adminDeliveryMode": { "type": "string", "enum": ["smtp", "preview_queue", "smtp_error", "not_sent"] },
+        "reminderCount": { "type": "number" },
+        "lastReminderAt": { "type": "string", "maxLength": 64 },
+        "authorizedBy": { "type": "string", "maxLength": 254 },
+        "authorizedAt": { "type": "string", "maxLength": 64 },
+        "recipientCount": { "type": "number" },
+        "currencyBreakdown": { "type": "object" },
+        "featuredProductIds": { "type": "array" },
+        "linkCount": { "type": "number" },
+        "htmlBody": { "type": "string", "maxLength": 250000 },
+        "textBody": { "type": "string", "maxLength": 60000 },
+        "createdAt": { "type": "string", "maxLength": 64 },
+        "serverCreatedAt": { "type": "string", "format": "date-time" },
+        "serverUpdatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "campaignDate", "themeKey", "themeLabel", "subject", "status", "recipientCount", "htmlBody", "textBody", "createdAt"]
+    },
+    "AdminEmailRecord": {
+      "title": "AdminEmailRecord",
+      "description": "Saved archive of emails sent to Admin, broadcasts sent to registered users, and inbound received emails in the Admin Dashboard.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "direction": { "type": "string", "enum": ["sent", "received"] },
+        "folder": { "type": "string", "enum": ["sent_to_admin", "sent_to_users", "received_admin"] },
+        "category": { "type": "string", "enum": ["daily_branded_preview", "daily_reminder", "daily_broadcast", "transaction", "activity", "low_stock", "inbound_inquiry", "admin_reply", "cart_added", "cart_discount", "test"] },
+        "fromEmail": { "type": "string", "maxLength": 254 },
+        "fromName": { "type": "string", "maxLength": 120 },
+        "toEmail": { "type": "string", "maxLength": 254 },
+        "recipientCount": { "type": "number" },
+        "subject": { "type": "string", "maxLength": 240 },
+        "textBody": { "type": "string", "maxLength": 60000 },
+        "htmlBody": { "type": "string", "maxLength": 250000 },
+        "deliveryMode": { "type": "string", "enum": ["smtp", "preview_queue", "smtp_error", "inbound"] },
+        "status": { "type": "string", "enum": ["delivered", "queued", "unread", "read", "failed"] },
+        "campaignId": { "type": "string", "maxLength": 128 },
+        "editionNumber": { "type": "number" },
+        "createdAt": { "type": "string", "maxLength": 64 },
+        "serverCreatedAt": { "type": "string", "format": "date-time" },
+        "serverUpdatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "direction", "folder", "category", "fromEmail", "toEmail", "subject", "textBody", "deliveryMode", "status", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/products/{productId}": {
+      "schema": { "$ref": "#/entities/Product" },
+      "description": "Publicly readable catalog products; admin-only writes."
+    },
+    "/orders/{orderId}": {
+      "schema": { "$ref": "#/entities/Order" },
+      "description": "Customer orders with strict PII isolation (owner or admin only)."
+    },
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/RegisteredUser" },
+      "description": "Registered customer profiles with PII isolated to own account or verified admin (admin can list and delete accounts)."
+    },
+    "/email_campaigns/{campaignId}": {
+      "schema": { "$ref": "#/entities/DailyEmailCampaign" },
+      "description": "Admin-only daily branded email campaigns, preview logs, reminder state, and authorization history."
+    },
+    "/email_records/{recordId}": {
+      "schema": { "$ref": "#/entities/AdminEmailRecord" },
+      "description": "Admin-only saved archive of sent emails to admin, user broadcasts, and received customer/admin emails."
+    },
+    "/activities/{activityId}": {
+      "schema": { "$ref": "#/entities/StoreActivity" },
+      "description": "Admin-only real-time store activity audit trail."
+    },
+    "/alerts/{alertId}": {
+      "schema": { "$ref": "#/entities/LowStockAlert" },
+      "description": "Admin-only automated low-stock email dispatch log."
+    },
+    "/settings/store_config": {
+      "schema": { "$ref": "#/entities/StoreConfig" },
+      "description": "Publicly readable store currency, studio contact info, and active non-secret payment providers; admin-only writes."
+    },
+    "/settings/{settingId}": {
+      "schema": { "$ref": "#/entities/AlertSettings" },
+      "description": "Admin-only automated alert and reminder rule settings."
+    },
+    "/admins/{adminId}": {
+      "schema": { "$ref": "#/entities/AdminUser" },
+      "description": "Admin role membership lookup."
+    }
+  }
+}
