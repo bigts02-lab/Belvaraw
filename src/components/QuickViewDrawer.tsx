@@ -177,7 +177,7 @@ export function QuickViewDrawer({
         </div>
 
         {/* Interactive Sliding Product Images Gallery (All Angles) */}
-        <div className="relative bg-[#F6F6F6] border-b border-[#EFEFEF] shrink-0">
+        <div className="relative bg-white border-b border-[#EFEFEF] shrink-0">
           <div
             ref={sliderRef}
             onScroll={handleSliderScroll}
@@ -186,12 +186,12 @@ export function QuickViewDrawer({
             onPointerUp={handleDragEnd}
             onPointerLeave={handleDragEnd}
             aria-label="Product image slider"
-            className="flex gap-3 p-4 sm:p-5 overflow-x-auto no-scrollbar snap-x snap-mandatory cursor-grab active:cursor-grabbing select-none"
+            className="flex gap-2 pb-4 overflow-x-auto no-scrollbar snap-x snap-mandatory cursor-grab active:cursor-grabbing select-none"
           >
             {slides.map((slide, idx) => (
               <div
                 key={slide.id}
-                className="w-[84%] sm:w-[82%] aspect-square shrink-0 snap-start bg-white relative overflow-hidden"
+                className="w-[88%] sm:w-[86%] aspect-square shrink-0 snap-start bg-transparent relative overflow-hidden"
               >
                 <button
                   type="button"

@@ -175,7 +175,7 @@ export function ProductDetailPage({
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 xl:gap-14 items-start">
           {/* Left Column: Multi-Image Slider + Thumbnail Strip */}
           <div className="lg:col-span-7 space-y-4">
-            <div className="relative bg-[#F6F6F6] overflow-hidden">
+            <div className="relative bg-transparent overflow-hidden">
               <div
                 ref={sliderRef}
                 onScroll={handleSliderScroll}
@@ -241,8 +241,8 @@ export function ProductDetailPage({
                     onClick={() => scrollToSlide(idx)}
                     aria-label={`Select ${slide.label}`}
                     aria-pressed={active}
-                    className={`aspect-square bg-[#F6F6F6] border transition-colors cursor-pointer overflow-hidden ${
-                      active ? 'border-[#111111]' : 'border-transparent hover:border-[#A3A3A3]'
+                    className={`aspect-square bg-transparent border transition-colors cursor-pointer overflow-hidden ${
+                      active ? 'border-[#111111]' : 'border-transparent hover:border-[#D4D4D4]'
                     }`}
                   >
                     <GarmentVisual
@@ -335,30 +335,37 @@ export function ProductDetailPage({
               {product.description}
             </p>
 
-            {/* Color Swatches */}
+            {/* Color Selection */}
             {product.colors.length > 1 && (
               <div>
                 <div className="text-xs tracking-[0.12em] uppercase text-[#111111] mb-3">
                   <span className="font-semibold">COLOR:</span>{' '}
                   <span className="text-[#525252]">{activeColorObj?.name}</span>
                 </div>
-                <div className="flex items-center gap-3">
+                <div
+                  className="flex flex-wrap items-center gap-3"
+                  role="radiogroup"
+                  aria-label={`Select color for ${product.name}`}
+                >
                   {product.colors.map((c) => {
                     const active = c.name === activeColorObj?.name;
                     return (
                       <button
                         key={c.name}
                         type="button"
+                        role="radio"
+                        aria-checked={active}
                         onClick={() => setSelectedColor(c.name)}
                         aria-label={`Select color ${c.name}`}
-                        aria-pressed={active}
-                        className={`w-8 h-8 rounded-full flex items-center justify-center cursor-pointer transition-all ${
+                        title={c.name}
+                        className={`w-7 h-7 rounded-full flex items-center justify-center cursor-pointer transition-all ${
                           active ? 'ring-1 ring-[#111111] ring-offset-2' : 'ring-1 ring-[#D4D4D8]'
                         }`}
                       >
                         <span
-                          className="w-6 h-6 rounded-full block"
+                          className="w-5 h-5 rounded-full block"
                           style={{ backgroundColor: c.hex }}
+                          aria-hidden="true"
                         />
                       </button>
                     );
@@ -367,8 +374,8 @@ export function ProductDetailPage({
               </div>
             )}
 
-            {/* Size Matrix */}
-            <div>
+            {/* Size Selection */}
+            <div data-testid="pdp-size-selector">
               <div className="flex items-center justify-between text-xs tracking-[0.12em] uppercase mb-3">
                 <div>
                   <span className="font-semibold text-[#111111]">SIZE:</span>{' '}
@@ -377,11 +384,15 @@ export function ProductDetailPage({
                 <span className="text-[11px] text-[#737373] tabular-nums">
                   {isSizeSoldOut
                     ? `Size ${selectedSize} sold out`
-                    : `${selectedSizeStock} available in ${selectedSize}`}
+                    : `${selectedSizeStock} left in ${selectedSize}`}
                 </span>
               </div>
 
-              <div className="grid grid-cols-6 border-l border-[#D4D4D4]">
+              <div
+                className="grid grid-cols-6 gap-2"
+                role="radiogroup"
+                aria-label={`Select size for ${product.name}`}
+              >
                 {ALL_SIZES.map((sz) => {
                   const count = product.sizeStock[sz] ?? 0;
                   const soldOut = count === 0;
@@ -390,16 +401,18 @@ export function ProductDetailPage({
                     <button
                       key={sz}
                       type="button"
+                      role="radio"
+                      aria-checked={active}
                       onClick={() => {
                         setSelectedSize(sz);
                         setQuantity(1);
                       }}
+                      data-testid={`pdp-size-option-${sz}`}
                       aria-label={`Size ${sz}${soldOut ? ' (sold out)' : ` (${count} available)`}`}
-                      aria-pressed={active}
-                      className={`relative h-12 border-y border-r text-xs tracking-[0.08em] uppercase transition-colors cursor-pointer overflow-hidden ${
+                      className={`relative h-12 border bg-white text-xs tracking-[0.08em] uppercase transition-colors cursor-pointer overflow-hidden ${
                         active
-                          ? 'border-[#111111] z-10 ring-1 ring-[#111111] text-[#111111] font-semibold bg-white'
-                          : 'border-[#D4D4D4] text-[#525252] hover:border-[#737373]'
+                          ? 'border-[#111111] ring-1 ring-[#111111] text-[#111111] font-semibold'
+                          : 'border-[#E5E5E5] text-[#525252] hover:border-[#111111] hover:text-[#111111]'
                       } ${soldOut ? 'text-[#A3A3A3]' : ''}`}
                     >
                       <span className="relative z-10">{sz}</span>
@@ -410,7 +423,14 @@ export function ProductDetailPage({
                           className="pointer-events-none absolute inset-0 w-full h-full"
                           aria-hidden="true"
                         >
-                          <line x1="0" y1="0" x2="100" y2="100" stroke="#D4D4D4" strokeWidth="1.5" />
+                          <line
+                            x1="0"
+                            y1="0"
+                            x2="100"
+                            y2="100"
+                            stroke="#D4D4D4"
+                            strokeWidth="1.5"
+                          />
                         </svg>
                       )}
                     </button>

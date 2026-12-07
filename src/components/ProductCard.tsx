@@ -67,8 +67,8 @@ export function ProductCard({
       data-quickview-revealed={isRevealed ? 'true' : 'false'}
       className="group flex flex-col select-none min-w-0 animate-rfh-fade-up"
     >
-      {/* Studio Image Frame */}
-      <div className="relative aspect-square w-full bg-[#F6F6F6] overflow-hidden">
+      {/* Unframed Product Image */}
+      <div className="relative aspect-square w-full bg-transparent overflow-hidden">
         <button
           type="button"
           onClick={() => onOpenProduct(product, activeColor?.name)}

@@ -156,7 +156,7 @@ export function ComboBuilderSection({
 
       {/* Lookbook Split Grid: Tall Editorial Left + Stacked Studio Garments Right */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 sm:gap-8 items-stretch">
-        <div className="relative lg:col-span-7 bg-[#F6F6F6] overflow-hidden min-h-[420px] lg:min-h-[600px]">
+        <div className="relative lg:col-span-7 bg-transparent overflow-hidden min-h-[420px] lg:min-h-[600px]">
           <ScrollCrossfadeImageStack
             images={activeGallery}
             activeIndex={activeEditorialIdx}
@@ -182,7 +182,7 @@ export function ComboBuilderSection({
             type="button"
             onClick={() => onQuickView(topProduct, topColorObj.name)}
             aria-label={`Quick view ${topProduct.name}`}
-            className="group bg-[#F6F6F6] aspect-square lg:aspect-[4/3] w-full overflow-hidden cursor-pointer"
+            className="group bg-transparent aspect-square lg:aspect-[4/3] w-full overflow-hidden cursor-pointer"
           >
             <GarmentVisual
               product={topProduct}
@@ -195,7 +195,7 @@ export function ComboBuilderSection({
             type="button"
             onClick={() => onQuickView(bottomProduct, bottomColorObj.name)}
             aria-label={`Quick view ${bottomProduct.name}`}
-            className="group bg-[#F6F6F6] aspect-square lg:aspect-[4/3] w-full overflow-hidden cursor-pointer"
+            className="group bg-transparent aspect-square lg:aspect-[4/3] w-full overflow-hidden cursor-pointer"
           >
             <GarmentVisual
               product={bottomProduct}

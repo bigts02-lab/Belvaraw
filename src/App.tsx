@@ -19,6 +19,7 @@ import { OrderConfirmationPopup } from './components/OrderConfirmationPopup';
 import { ProductDetailPage } from './components/ProductDetailPage';
 import { QuickViewDrawer } from './components/QuickViewDrawer';
 import { RealtimeLoadingBar } from './components/RealtimeLoadingBar';
+import { StoreFooter } from './components/StoreFooter';
 import { StorefrontHome } from './components/StorefrontHome';
 import { StoreProvider, useStore } from './context/StoreContext';
 import type { Product } from './types';
@@ -334,6 +335,13 @@ function RawFashionHubShell() {
               onOpenMenu={() => setMenuOpen(true)}
               onQuickView={handleOpenQuickView}
               onOpenProduct={handleOpenProduct}
+            />
+          )}
+
+          {currentView !== 'product' && !bagOpen && (
+            <StoreFooter
+              onNavigate={handleNavigate}
+              onOpenInfoPage={handleOpenInfoPage}
             />
           )}
 

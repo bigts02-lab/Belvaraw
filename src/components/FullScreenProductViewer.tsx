@@ -219,7 +219,7 @@ export function FullScreenProductViewer({
       aria-modal="true"
       aria-label={`Full-screen image viewer for ${product.name}`}
       data-testid="fullscreen-product-viewer"
-      className="fixed inset-0 z-[70] w-screen h-[100dvh] bg-[#F6F6F6] text-[#111111] overflow-hidden select-none"
+      className="fixed inset-0 z-[70] w-screen h-[100dvh] bg-white text-[#111111] overflow-hidden select-none"
     >
       {/* Top-Left Whisper-Quiet Toggle to Hide / Show Left Samples Strip */}
       <button
@@ -228,7 +228,7 @@ export function FullScreenProductViewer({
         data-testid="toggle-samples-rail-btn"
         aria-label={samplesPanelVisible ? 'Hide product samples' : 'Show product samples'}
         title={samplesPanelVisible ? 'Hide samples' : 'Show samples'}
-        className="fixed top-4 left-4 sm:top-6 sm:left-6 z-30 w-9 h-9 bg-white/75 hover:bg-white text-[#111111] inline-flex items-center justify-center transition-colors cursor-pointer backdrop-blur-sm"
+        className="fixed top-4 left-4 sm:top-6 sm:left-6 z-30 w-9 h-9 bg-white/80 hover:bg-white text-[#111111] inline-flex items-center justify-center transition-colors cursor-pointer backdrop-blur-sm"
       >
         {samplesPanelVisible ? (
           <PanelLeftClose className="w-4 h-4 stroke-[1.5]" aria-hidden="true" />
@@ -237,12 +237,12 @@ export function FullScreenProductViewer({
         )}
       </button>
 
-      {/* Top-Right Minimal Thin Close Button (Matching Editorial Studio Reference) */}
+      {/* Top-Right Minimal Thin Close Button */}
       <button
         type="button"
         onClick={triggerSafeClose}
         aria-label="Close full-screen image view"
-        className="fixed top-4 right-4 sm:top-6 sm:right-6 z-30 w-9 h-9 text-[#111111]/80 hover:text-[#111111] inline-flex items-center justify-center transition-colors cursor-pointer"
+        className="fixed top-4 right-4 sm:top-6 sm:right-6 z-30 w-9 h-9 bg-white/80 hover:bg-white text-[#111111] inline-flex items-center justify-center transition-colors cursor-pointer backdrop-blur-sm"
       >
         <X className="w-5 h-5 stroke-[1.25]" aria-hidden="true" />
       </button>
@@ -263,7 +263,7 @@ export function FullScreenProductViewer({
                 onClick={() => scrollToSample(idx)}
                 aria-label={`View sample ${idx + 1}: ${slide.label}`}
                 aria-current={isSelected ? 'true' : undefined}
-                className={`w-12 h-14 sm:w-14 sm:h-[72px] bg-[#F7F7F5] overflow-hidden shrink-0 cursor-pointer transition-all ${
+                className={`w-12 h-14 sm:w-14 sm:h-[72px] bg-white/85 overflow-hidden shrink-0 cursor-pointer transition-all ${
                   isSelected
                     ? 'border border-[#111111] opacity-100'
                     : 'border border-transparent opacity-70 hover:opacity-100 hover:border-[#999999]'
@@ -283,7 +283,7 @@ export function FullScreenProductViewer({
         </aside>
       )}
 
-      {/* Full-Viewport Seamless Editorial Image Stream */}
+      {/* True Edge-to-Edge Full-Screen Image Stream (Zero Frame) */}
       <div
         ref={scrollerRef}
         onScroll={handleScrollerScroll}
@@ -291,18 +291,18 @@ export function FullScreenProductViewer({
         onPointerDown={handlePointerDown}
         onPointerUp={handlePointerUp}
         data-testid="fullscreen-sample-scroller"
-        className="w-full h-full overflow-y-auto no-scrollbar snap-y snap-proximity"
+        className="w-screen h-[100dvh] overflow-y-auto no-scrollbar snap-y snap-proximity"
       >
-        {slides.map((slide, idx) => (
-          <section
-            key={slide.id}
-            aria-label={`Product sample ${idx + 1} of ${slides.length}: ${slide.label}`}
-            className="w-full h-[100dvh] snap-start flex items-center justify-center relative"
-          >
-            <div
-              className={`w-full h-full flex items-center justify-center transition-[padding] duration-200 ${
-                samplesPanelVisible ? 'pl-16 pr-3 sm:pl-20 sm:pr-6 md:px-0' : ''
-              }`}
+        {slides.map((slide, idx) => {
+          const isPhotoSlide =
+            slide.viewMode === 'campaign' ||
+            Boolean(slide.imageUrl) ||
+            product.artworkType === 'photo';
+          return (
+            <section
+              key={slide.id}
+              aria-label={`Product sample ${idx + 1} of ${slides.length}: ${slide.label}`}
+              className="w-screen h-[100dvh] snap-start flex items-center justify-center relative"
             >
               <GarmentVisual
                 product={product}
@@ -310,12 +310,12 @@ export function FullScreenProductViewer({
                 accentHex={slide.accentHex}
                 imageSrcOverride={slide.imageUrl}
                 viewMode={slide.viewMode}
-                fit="contain"
+                fit={isPhotoSlide ? 'cover' : 'contain'}
                 className="w-full h-full"
               />
-            </div>
-          </section>
-        ))}
+            </section>
+          );
+        })}
 
         {/* Silent Auto-Close Exit Zone Below the Last Sample */}
         <div

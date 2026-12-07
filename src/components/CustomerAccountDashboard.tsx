@@ -715,7 +715,7 @@ export function CustomerAccountDashboard({
                                     onClick={() => openOrderItemPreview(item)}
                                     data-testid={`order-summary-thumb-${order.orderNumber}-${idx}`}
                                     aria-label={`View product image for ${item.name}`}
-                                    className="group relative w-11 h-11 bg-[#F5F5F5] border border-[#E5E5E5] hover:border-[#111111] overflow-hidden shrink-0 transition-colors cursor-pointer"
+                                    className="group relative w-11 h-11 bg-transparent overflow-hidden shrink-0 transition-opacity cursor-pointer"
                                   >
                                     {primaryImg ? (
                                       <img
@@ -807,7 +807,7 @@ export function CustomerAccountDashboard({
                                           onClick={() => openOrderItemPreview(item)}
                                           data-testid={`order-item-image-btn-${order.orderNumber}-${idx}`}
                                           aria-label={`Inspect image of ${item.name}`}
-                                          className="group relative w-14 h-14 bg-[#F6F6F6] border border-[#E5E5E5] hover:border-[#111111] overflow-hidden shrink-0 transition-colors cursor-pointer"
+                                          className="group relative w-14 h-14 bg-transparent overflow-hidden shrink-0 transition-opacity cursor-pointer"
                                         >
                                           {primaryImg ? (
                                             <img
@@ -1298,86 +1298,67 @@ export function CustomerAccountDashboard({
         </div>
       </div>
 
-      {/* Order Product Image Viewer Lightbox Modal */}
+      {/* True Full-Screen Order Product Image Viewer (Zero Frame) */}
       {previewOrderItem && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center p-4"
+          className="fixed inset-0 z-[70] w-screen h-[100dvh] bg-white text-[#111111] overflow-hidden select-none"
           role="dialog"
           aria-modal="true"
           data-testid="account-order-image-modal"
           aria-label={`Product image for ${previewOrderItem.item.name}`}
         >
-          <div
-            className="fixed inset-0 bg-black/65"
+          <button
+            type="button"
             onClick={() => setPreviewOrderItem(null)}
-            aria-hidden="true"
-          />
-          <div className="relative z-10 w-full max-w-lg bg-white border border-[#E5E5E5] shadow-2xl overflow-hidden animate-rfh-fade-up">
-            <div className="px-5 py-4 border-b border-[#EFEFEF] flex items-center justify-between gap-3">
-              <div className="min-w-0">
-                <h3 className="text-sm font-semibold uppercase tracking-[0.06em] text-[#111111] truncate">
-                  {previewOrderItem.item.name}
-                </h3>
-                <p className="text-xs text-[#737373] mt-0.5">
-                  {previewOrderItem.item.color} · Size {previewOrderItem.item.size} · Qty{' '}
-                  {previewOrderItem.item.quantity} ·{' '}
-                  {formatStorePrice(previewOrderItem.item.unitPrice)}
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setPreviewOrderItem(null)}
-                aria-label="Close product image preview"
-                className="w-9 h-9 inline-flex items-center justify-center text-[#111111] hover:bg-[#F5F5F5] cursor-pointer shrink-0"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
+            aria-label="Close product image preview"
+            className="fixed top-4 right-4 sm:top-6 sm:right-6 z-30 w-10 h-10 bg-white/80 hover:bg-white text-[#111111] inline-flex items-center justify-center transition-colors cursor-pointer backdrop-blur-sm"
+          >
+            <X className="w-5 h-5 stroke-[1.25]" />
+          </button>
 
-            <div className="p-5 bg-[#F6F6F6] flex items-center justify-center">
-              <div className="w-full max-w-[380px] aspect-square bg-white border border-[#EAEAEA] overflow-hidden">
-                {previewOrderItem.images[previewOrderItem.imageIndex] ? (
-                  <img
-                    src={previewOrderItem.images[previewOrderItem.imageIndex]}
-                    alt={`${previewOrderItem.item.name} product view ${previewOrderItem.imageIndex + 1}`}
-                    className="w-full h-full object-cover"
-                  />
-                ) : previewOrderItem.matchedProduct ? (
-                  <GarmentVisual
-                    product={previewOrderItem.matchedProduct}
-                    colorHex={previewOrderItem.matchedProduct.colors[0]?.hex}
-                    accentHex={previewOrderItem.matchedProduct.colors[0]?.accentHex}
-                  />
-                ) : (
-                  <div className="w-full h-full flex items-center justify-center text-xs text-[#737373]">
-                    No product photo available
-                  </div>
-                )}
-              </div>
-            </div>
-
-            {previewOrderItem.images.length > 1 && (
-              <div className="px-5 py-3.5 border-t border-[#EFEFEF] bg-white flex items-center justify-center gap-2 overflow-x-auto">
-                {previewOrderItem.images.map((src, idx) => (
-                  <button
-                    key={src + idx}
-                    type="button"
-                    onClick={() =>
-                      setPreviewOrderItem((curr) => (curr ? { ...curr, imageIndex: idx } : null))
-                    }
-                    aria-label={`View photo ${idx + 1}`}
-                    className={`w-12 h-12 border overflow-hidden shrink-0 cursor-pointer transition-opacity ${
-                      previewOrderItem.imageIndex === idx
-                        ? 'border-[#111111] ring-1 ring-[#111111]'
-                        : 'border-[#E5E5E5] opacity-70 hover:opacity-100'
-                    }`}
-                  >
-                    <img src={src} alt={`Angle ${idx + 1}`} className="w-full h-full object-cover" />
-                  </button>
-                ))}
+          <div className="w-screen h-[100dvh] flex items-center justify-center">
+            {previewOrderItem.images[previewOrderItem.imageIndex] ? (
+              <img
+                src={previewOrderItem.images[previewOrderItem.imageIndex]}
+                alt={`${previewOrderItem.item.name} product view ${previewOrderItem.imageIndex + 1}`}
+                className="w-full h-full object-cover object-center"
+              />
+            ) : previewOrderItem.matchedProduct ? (
+              <GarmentVisual
+                product={previewOrderItem.matchedProduct}
+                colorHex={previewOrderItem.matchedProduct.colors[0]?.hex}
+                accentHex={previewOrderItem.matchedProduct.colors[0]?.accentHex}
+                fit={previewOrderItem.matchedProduct.artworkType === 'photo' ? 'cover' : 'contain'}
+                className="w-full h-full"
+              />
+            ) : (
+              <div className="w-full h-full flex items-center justify-center text-xs text-[#737373]">
+                No product photo available
               </div>
             )}
           </div>
+
+          {previewOrderItem.images.length > 1 && (
+            <div className="fixed bottom-5 left-1/2 -translate-x-1/2 z-30 flex items-center gap-2 px-2 py-1.5 bg-white/85 backdrop-blur-sm">
+              {previewOrderItem.images.map((src, idx) => (
+                <button
+                  key={src + idx}
+                  type="button"
+                  onClick={() =>
+                    setPreviewOrderItem((curr) => (curr ? { ...curr, imageIndex: idx } : null))
+                  }
+                  aria-label={`View photo ${idx + 1}`}
+                  className={`w-12 h-12 overflow-hidden shrink-0 cursor-pointer transition-opacity ${
+                    previewOrderItem.imageIndex === idx
+                      ? 'border border-[#111111] opacity-100'
+                      : 'border border-transparent opacity-70 hover:opacity-100'
+                  }`}
+                >
+                  <img src={src} alt={`Angle ${idx + 1}`} className="w-full h-full object-cover" />
+                </button>
+              ))}
+            </div>
+          )}
         </div>
       )}
 

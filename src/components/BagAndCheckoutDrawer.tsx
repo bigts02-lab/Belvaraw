@@ -387,7 +387,7 @@ export function BagAndCheckoutDrawer({
                     );
                     return (
                       <li key={item.id} className="py-5 first:pt-0 flex gap-4">
-                        <div className="w-20 h-20 bg-[#F6F6F6] shrink-0 overflow-hidden">
+                        <div className="w-20 h-20 bg-transparent shrink-0 overflow-hidden">
                           {productRef ? (
                             <button
                               type="button"
@@ -875,7 +875,7 @@ export function BagAndCheckoutDrawer({
                           onClick={() => onExpandProduct?.(productRef, item.color, 0)}
                           data-testid={`checkout-expand-product-${item.productId}`}
                           aria-label={`Expand ${item.name} image to full screen`}
-                          className="w-12 h-14 bg-[#F6F6F6] border border-[#E5E5E5] hover:border-[#111111] shrink-0 overflow-hidden cursor-zoom-in transition-colors"
+                          className="w-12 h-14 bg-transparent shrink-0 overflow-hidden cursor-zoom-in transition-opacity hover:opacity-85"
                         >
                           <GarmentVisual
                             product={productRef}

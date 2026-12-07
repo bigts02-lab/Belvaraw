@@ -431,7 +431,7 @@ export function GarmentVisual({
 
   const photoTransformClass =
     viewMode === 'back'
-      ? 'scale-x-[-1] brightness-[0.97]'
+      ? 'scale-x-[-1]'
       : viewMode === 'detail'
         ? 'scale-[1.35] object-center'
         : 'group-hover:scale-[1.03]';
@@ -445,7 +445,7 @@ export function GarmentVisual({
 
   return (
     <div
-      className={`relative w-full h-full bg-[#F6F6F6] overflow-hidden flex items-center justify-center ${className}`}
+      className={`relative w-full h-full bg-transparent overflow-hidden flex items-center justify-center ${className}`}
     >
       {showPhoto ? (
         <img
