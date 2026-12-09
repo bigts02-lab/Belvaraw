@@ -59,7 +59,7 @@ service cloud.firestore {
         (!('costPrice' in data) || (data.costPrice is number && data.costPrice >= 0 && data.costPrice <= 1000000)) &&
         (!('description' in data) || (data.description is string && data.description.size() <= 1200)) &&
         (!('artworkType' in data) || (data.artworkType is string && data.artworkType.size() <= 48)) &&
-        (!('images' in data) || (data.images is list && data.images.size() <= 8)) &&
+        (!('images' in data) || (data.images is list && data.images.size() <= 12)) &&
         (!('colors' in data) || (data.colors is list && data.colors.size() <= 10)) &&
         (!('sizes' in data) || (data.sizes is list && data.sizes.size() <= 10)) &&
         (!('featured' in data) || data.featured is bool) &&
@@ -245,7 +245,7 @@ service cloud.firestore {
           'id', 'campaignDate', 'themeKey', 'themeLabel', 'subject', 'status', 'recipientCount', 'htmlBody', 'textBody', 'createdAt'
         ]) &&
         data.keys().hasOnly([
-          'id', 'campaignDate', 'editionNumber', 'themeKey', 'themeLabel', 'subject', 'preheader', 'status',
+          'id', 'campaignDate', 'editionNumber', 'productSetNumber', 'totalProductSets', 'themeKey', 'themeLabel', 'subject', 'preheader', 'status',
           'adminNotifiedEmail', 'adminNotifiedAt', 'adminDeliveryMode', 'reminderCount', 'lastReminderAt',
           'authorizedBy', 'authorizedAt', 'recipientCount', 'currencyBreakdown', 'featuredProductIds', 'linkCount',
           'htmlBody', 'textBody', 'createdAt', 'serverCreatedAt', 'serverUpdatedAt'
@@ -253,6 +253,8 @@ service cloud.firestore {
         isValidId(data.id) &&
         data.campaignDate is string && data.campaignDate.size() >= 4 && data.campaignDate.size() <= 20 &&
         (!('editionNumber' in data) || (data.editionNumber is number && data.editionNumber >= 1 && data.editionNumber <= 20)) &&
+        (!('productSetNumber' in data) || (data.productSetNumber is number && data.productSetNumber >= 1 && data.productSetNumber <= 500)) &&
+        (!('totalProductSets' in data) || (data.totalProductSets is number && data.totalProductSets >= 1 && data.totalProductSets <= 500)) &&
         data.themeKey is string && data.themeKey.size() >= 1 && data.themeKey.size() <= 64 &&
         data.themeLabel is string && data.themeLabel.size() >= 1 && data.themeLabel.size() <= 100 &&
         data.subject is string && data.subject.size() >= 1 && data.subject.size() <= 240 &&

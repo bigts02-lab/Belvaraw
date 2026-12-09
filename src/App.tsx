@@ -176,6 +176,28 @@ function RawFashionHubShell() {
     return () => window.removeEventListener('popstate', onPopState);
   }, []);
 
+  const safePushPath = (targetPath: string) => {
+    try {
+      if (window.location.pathname + window.location.search !== targetPath) {
+        window.history.pushState({}, '', targetPath);
+      }
+    } catch {
+      // Restricted iframe/webview environments may disallow pushState; React state navigation still works.
+    }
+  };
+
+  const safeScrollTop = () => {
+    try {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    } catch {
+      try {
+        window.scrollTo(0, 0);
+      } catch {
+        // Ignore scroll errors
+      }
+    }
+  };
+
   const handleNavigate = (view: AppView, category?: string) => {
     setPendingSkuParam(null);
     setCurrentView(view);
@@ -191,10 +213,8 @@ function RawFashionHubShell() {
       targetPath = `/product/${encodeURIComponent(selectedProductId)}`;
     }
 
-    if (window.location.pathname + window.location.search !== targetPath) {
-      window.history.pushState({}, '', targetPath);
-    }
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    safePushPath(targetPath);
+    safeScrollTop();
   };
 
   const handleOpenInfoPage = (page: InfoPageSlug, trackingCode?: string) => {
@@ -204,10 +224,8 @@ function RawFashionHubShell() {
     setQuickViewProductId(null);
 
     const targetPath = getInfoPagePath(page);
-    if (window.location.pathname !== targetPath) {
-      window.history.pushState({}, '', targetPath);
-    }
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    safePushPath(targetPath);
+    safeScrollTop();
   };
 
   const handleResetCatalogFilters = () => {
@@ -249,10 +267,8 @@ function RawFashionHubShell() {
     logQuickViewActivity(product);
 
     const targetPath = `/product/${encodeURIComponent(product.id)}`;
-    if (window.location.pathname !== targetPath) {
-      window.history.pushState({}, '', targetPath);
-    }
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    safePushPath(targetPath);
+    safeScrollTop();
   };
 
   const handleOpenBag = (goCheckout = false) => {
@@ -293,50 +309,55 @@ function RawFashionHubShell() {
             onOpenAuth={handleOpenAuth}
           />
 
-          {currentView === 'home' ? (
-            <StorefrontHome
-              onQuickView={handleOpenQuickView}
-              onOpenProduct={handleOpenProduct}
-              onNavigate={handleNavigate}
-              onComboAdded={() => handleOpenBag(false)}
-            />
-          ) : currentView === 'product' && activeFullProduct ? (
-            <ProductDetailPage
-              product={activeFullProduct}
-              initialColor={selectedProductColor}
-              onBack={() => handleNavigate(previousView === 'catalog' ? 'catalog' : 'home')}
-              onBuyNow={() => handleOpenBag(true)}
-              onQuickView={handleOpenQuickView}
-              onOpenProduct={handleOpenProduct}
-              onExpandProduct={handleExpandProduct}
-            />
-          ) : currentView === 'account' ? (
-            <CustomerAccountDashboard
-              initialFocusedOrderId={focusedAccountOrderId}
-              onNavigate={handleNavigate}
-              onOpenAuth={handleOpenAuth}
-              onOpenTrackOrder={(code) => handleOpenInfoPage('track-order', code)}
-              onOpenBag={() => handleOpenBag(false)}
-            />
-          ) : currentView === 'info' ? (
-            <InfoPageView
-              page={activeInfoPage}
-              initialTrackingQuery={pendingTrackingQuery}
-              onSelectPage={(slug) => handleOpenInfoPage(slug)}
-              onNavigate={handleNavigate}
-            />
-          ) : (
-            <CatalogPage
-              initialCategory={activeCategory}
-              search={catalogSearch}
-              availability={catalogAvailability}
-              sortBy={catalogSort}
-              onResetFilters={handleResetCatalogFilters}
-              onOpenMenu={() => setMenuOpen(true)}
-              onQuickView={handleOpenQuickView}
-              onOpenProduct={handleOpenProduct}
-            />
-          )}
+          <div
+            key={`${currentView}-${currentView === 'product' ? selectedProductId : currentView === 'info' ? activeInfoPage : activeCategory}`}
+            className="animate-rfh-page-enter"
+          >
+            {currentView === 'home' ? (
+              <StorefrontHome
+                onQuickView={handleOpenQuickView}
+                onOpenProduct={handleOpenProduct}
+                onNavigate={handleNavigate}
+                onComboAdded={() => handleOpenBag(false)}
+              />
+            ) : currentView === 'product' && activeFullProduct ? (
+              <ProductDetailPage
+                product={activeFullProduct}
+                initialColor={selectedProductColor}
+                onBack={() => handleNavigate(previousView === 'catalog' ? 'catalog' : 'home')}
+                onBuyNow={() => handleOpenBag(true)}
+                onQuickView={handleOpenQuickView}
+                onOpenProduct={handleOpenProduct}
+                onExpandProduct={handleExpandProduct}
+              />
+            ) : currentView === 'account' ? (
+              <CustomerAccountDashboard
+                initialFocusedOrderId={focusedAccountOrderId}
+                onNavigate={handleNavigate}
+                onOpenAuth={handleOpenAuth}
+                onOpenTrackOrder={(code) => handleOpenInfoPage('track-order', code)}
+                onOpenBag={() => handleOpenBag(false)}
+              />
+            ) : currentView === 'info' ? (
+              <InfoPageView
+                page={activeInfoPage}
+                initialTrackingQuery={pendingTrackingQuery}
+                onSelectPage={(slug) => handleOpenInfoPage(slug)}
+                onNavigate={handleNavigate}
+              />
+            ) : (
+              <CatalogPage
+                initialCategory={activeCategory}
+                search={catalogSearch}
+                availability={catalogAvailability}
+                sortBy={catalogSort}
+                onResetFilters={handleResetCatalogFilters}
+                onOpenMenu={() => setMenuOpen(true)}
+                onQuickView={handleOpenQuickView}
+                onOpenProduct={handleOpenProduct}
+              />
+            )}
+          </div>
 
           {currentView !== 'product' && !bagOpen && (
             <StoreFooter

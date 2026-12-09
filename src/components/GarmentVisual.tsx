@@ -420,9 +420,11 @@ export function GarmentVisual({
   fit = 'cover',
 }: GarmentVisualProps) {
   const [imgFailed, setImgFailed] = useState(false);
-  const primaryColor = colorHex || product.colors[0]?.hex || '#141414';
-  const secondaryColor = accentHex || product.colors[0]?.accentHex || '#F4F4F5';
-  const photoSrc = imageSrcOverride || product.images[imageIndex] || product.images[0];
+  const safeColors = Array.isArray(product.colors) ? product.colors : [];
+  const safeImages = Array.isArray(product.images) ? product.images : [];
+  const primaryColor = colorHex || safeColors[0]?.hex || '#141414';
+  const secondaryColor = accentHex || safeColors[0]?.accentHex || '#F4F4F5';
+  const photoSrc = imageSrcOverride || safeImages[imageIndex] || safeImages[0];
   const uid = React.useId().replace(/:/g, '');
 
   const isCampaign = viewMode === 'campaign' && Boolean(photoSrc) && !imgFailed;

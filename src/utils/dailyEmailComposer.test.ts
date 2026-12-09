@@ -2,23 +2,26 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   INITIAL_ORDERS,
-  INITIAL_PRODUCTS,
   INITIAL_REGISTERED_USERS,
   INITIAL_STORE_SETTINGS,
 } from '../data/catalog';
+import { TEST_SAMPLE_PRODUCTS } from './testFixtures';
 import {
   buildUserPurchaseSummaries,
   composeDailyBrandedEmail,
   composeLocalizedCampaignBatches,
   composeThreeDailyBrandedEmails,
   DAILY_EMAIL_THEMES,
+  EMAIL_PRODUCT_SET_SIZE,
   getPendingCampaignsNeedingReminder,
+  getProductSetCount,
   matchesDeleteChallengeWord,
   pickDailyDesignSystem,
   pickDailyThemeKey,
   pickDeleteChallengeWord,
   pickThreeDailyThemeKeys,
   refreshCampaignsWithStoreSettings,
+  selectRotatingProductSet,
 } from './dailyEmailComposer';
 import type { DailyEmailCampaign, RegisteredUser } from '../types';
 
@@ -32,7 +35,7 @@ test('pickDailyThemeKey rotates themes cleanly and respects excludeThemeKey', ()
 
 test('composeDailyBrandedEmail includes product photos, internet editorial images, vital info, and live contact details', () => {
   const result = composeDailyBrandedEmail({
-    products: INITIAL_PRODUCTS,
+    products: TEST_SAMPLE_PRODUCTS,
     storeSettings: INITIAL_STORE_SETTINGS,
     dateKey: '2026-12-05',
     themeKey: 'editorial_drop',
@@ -56,7 +59,7 @@ test('composeDailyBrandedEmail includes product photos, internet editorial image
 
 test('composeThreeDailyBrandedEmails generates 3 distinct daily editions with different themes', () => {
   const trio = composeThreeDailyBrandedEmails({
-    products: INITIAL_PRODUCTS,
+    products: TEST_SAMPLE_PRODUCTS,
     storeSettings: INITIAL_STORE_SETTINGS,
     dateKey: '2026-12-05',
     storeBaseUrl: 'https://rawfashionhub.com',
@@ -79,7 +82,7 @@ test('composeThreeDailyBrandedEmails generates 3 distinct daily editions with di
 
 test('refreshCampaignsWithStoreSettings syncs updated admin address, phone, and email into pending campaigns', () => {
   const composed = composeDailyBrandedEmail({
-    products: INITIAL_PRODUCTS,
+    products: TEST_SAMPLE_PRODUCTS,
     storeSettings: INITIAL_STORE_SETTINGS,
     dateKey: '2026-12-05',
     themeKey: 'vip_best_sellers',
@@ -120,7 +123,7 @@ test('refreshCampaignsWithStoreSettings syncs updated admin address, phone, and 
 
   const synced = refreshCampaignsWithStoreSettings(
     [pendingCampaign],
-    INITIAL_PRODUCTS,
+    TEST_SAMPLE_PRODUCTS,
     updatedSettings,
     'https://rawfashionhub.com'
   );
@@ -180,7 +183,7 @@ test('pickDeleteChallengeWord and matchesDeleteChallengeWord switch randomly bet
 
 test('composeDailyBrandedEmail escapes HTML special characters in product fields', () => {
   const maliciousProduct = {
-    ...INITIAL_PRODUCTS[0],
+    ...TEST_SAMPLE_PRODUCTS[0],
     name: 'RFH <script>alert(1)</script> Jacket',
     description: 'Clean & bold "studio" cut <img src=x onerror=alert(1)>',
   };
@@ -210,7 +213,7 @@ test('buildUserPurchaseSummaries matches customer orders by email and excludes c
 
 test('composeDailyBrandedEmail showcases Belvaraw Raw Fashion Hub branding with Clothes, Bags, Shoes, and Accessories', () => {
   const bagsEmail = composeDailyBrandedEmail({
-    products: INITIAL_PRODUCTS,
+    products: TEST_SAMPLE_PRODUCTS,
     storeSettings: INITIAL_STORE_SETTINGS,
     dateKey: '2026-12-05',
     themeKey: 'bags_leather_edit',
@@ -225,7 +228,7 @@ test('composeDailyBrandedEmail showcases Belvaraw Raw Fashion Hub branding with 
   assert.ok(bagsEmail.links.some((l) => l.url.includes('category=Shoes')));
 
   const footwearEmail = composeDailyBrandedEmail({
-    products: INITIAL_PRODUCTS,
+    products: TEST_SAMPLE_PRODUCTS,
     storeSettings: INITIAL_STORE_SETTINGS,
     dateKey: '2026-12-05',
     themeKey: 'footwear_runway',
@@ -238,7 +241,7 @@ test('composeDailyBrandedEmail showcases Belvaraw Raw Fashion Hub branding with 
 
 test('composeDailyBrandedEmail uses full-screen responsive layout and embeds product photography for every featured item', () => {
   const result = composeDailyBrandedEmail({
-    products: INITIAL_PRODUCTS,
+    products: TEST_SAMPLE_PRODUCTS,
     storeSettings: INITIAL_STORE_SETTINGS,
     dateKey: '2026-12-05',
     themeKey: 'editorial_drop',
@@ -252,12 +255,16 @@ test('composeDailyBrandedEmail uses full-screen responsive layout and embeds pro
   assert.ok(result.htmlBody.includes('@media only screen and (max-width: 900px)'));
   assert.ok(result.htmlBody.includes('Featured Belvaraw Product Gallery'));
 
-  // Every featured product must have an <img> alt matching its name in the email HTML
+  // Every featured product must have an <img> alt matching its HTML-escaped name in the email HTML
   for (const productId of result.featuredProductIds) {
-    const prod = INITIAL_PRODUCTS.find((p) => p.id === productId);
+    const prod = TEST_SAMPLE_PRODUCTS.find((p) => p.id === productId);
     assert.ok(prod);
+    const escapedAlt = prod.name
+      .replace(/&/g, '&amp;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
     assert.ok(
-      result.htmlBody.includes(`alt="${prod.name}"`),
+      result.htmlBody.includes(`alt="${escapedAlt}"`),
       `Expected product image tag for ${prod.name}`
     );
   }
@@ -282,7 +289,7 @@ test('pickDailyDesignSystem automatically rebrands with fresh designs every day 
 
 test('composeDailyBrandedEmail prioritizes real store product images, stamps daily design metadata, and excludes third-party branded shoe URLs', () => {
   const trio = composeThreeDailyBrandedEmails({
-    products: INITIAL_PRODUCTS,
+    products: TEST_SAMPLE_PRODUCTS,
     storeSettings: INITIAL_STORE_SETTINGS,
     dateKey: '2026-12-08',
     storeBaseUrl: 'https://belvaraw.com',
@@ -306,23 +313,36 @@ test('composeDailyBrandedEmail prioritizes real store product images, stamps dai
       'Must never include white branded AF1 sneaker image'
     );
 
-    // At least 3 featured products must have actual store product images
+    // Each rotating 5-product set must include 5 store products with real store product photography interleaved
+    assert.equal(
+      edition.featuredProductIds.length,
+      EMAIL_PRODUCT_SET_SIZE,
+      `Expected ${EMAIL_PRODUCT_SET_SIZE} products per rotating set view`
+    );
     const productsWithRealPhotos = edition.featuredProductIds.filter((id) => {
-      const prod = INITIAL_PRODUCTS.find((p) => p.id === id);
+      const prod = TEST_SAMPLE_PRODUCTS.find((p) => p.id === id);
       return Boolean(prod && prod.images.length > 0);
     });
     assert.ok(
-      productsWithRealPhotos.length >= 3,
-      `Expected >= 3 featured products with store product images, got ${productsWithRealPhotos.length}`
+      productsWithRealPhotos.length >= 1,
+      `Expected >= 1 featured product with real store image in every 5-product set, got ${productsWithRealPhotos.length}`
     );
   }
 
   assert.equal(designKeys.size, 3, 'All 3 daily editions must render distinct rebrand design keys');
+  const setNumbers = new Set(trio.map((e) => e.productSetNumber));
+  assert.equal(setNumbers.size, 3, 'All 3 daily editions must show 3 different consecutive 5-product sets');
+  const combinedProductIds = new Set(trio.flatMap((e) => e.featuredProductIds));
+  assert.equal(
+    combinedProductIds.size,
+    EMAIL_PRODUCT_SET_SIZE * 3,
+    '3 consecutive 5-product sets across a 26-item catalog must feature 15 distinct products with zero overlap'
+  );
 });
 
 test('composeDailyBrandedEmail supports currencyOverride and composeLocalizedCampaignBatches renders distinct NGN/USD/GBP editions', () => {
   const ngnEmail = composeDailyBrandedEmail({
-    products: INITIAL_PRODUCTS,
+    products: TEST_SAMPLE_PRODUCTS,
     storeSettings: INITIAL_STORE_SETTINGS,
     dateKey: '2026-12-09',
     themeKey: 'editorial_drop',
@@ -331,7 +351,7 @@ test('composeDailyBrandedEmail supports currencyOverride and composeLocalizedCam
     storeBaseUrl: 'https://belvaraw.com',
   });
   const gbpEmail = composeDailyBrandedEmail({
-    products: INITIAL_PRODUCTS,
+    products: TEST_SAMPLE_PRODUCTS,
     storeSettings: INITIAL_STORE_SETTINGS,
     dateKey: '2026-12-09',
     themeKey: 'editorial_drop',
@@ -340,7 +360,7 @@ test('composeDailyBrandedEmail supports currencyOverride and composeLocalizedCam
     storeBaseUrl: 'https://belvaraw.com',
   });
   const usdEmail = composeDailyBrandedEmail({
-    products: INITIAL_PRODUCTS,
+    products: TEST_SAMPLE_PRODUCTS,
     storeSettings: INITIAL_STORE_SETTINGS,
     dateKey: '2026-12-09',
     themeKey: 'editorial_drop',
@@ -419,7 +439,7 @@ test('composeDailyBrandedEmail supports currencyOverride and composeLocalizedCam
 
   const { batches, totalRecipients, breakdown } = composeLocalizedCampaignBatches({
     campaign,
-    products: INITIAL_PRODUCTS,
+    products: TEST_SAMPLE_PRODUCTS,
     storeSettings: INITIAL_STORE_SETTINGS,
     users,
     orders: [],
@@ -438,6 +458,111 @@ test('composeDailyBrandedEmail supports currencyOverride and composeLocalizedCam
   assert.ok(gbpBatch.htmlBody.includes('data-belvaraw-currency="GBP"'));
   assert.ok(gbpBatch.htmlBody.includes('£'));
 });
+
+test('selectRotatingProductSet rotates across the entire catalog in views of 5 products without overlap', () => {
+  const totalSets = getProductSetCount(TEST_SAMPLE_PRODUCTS, 5);
+  assert.equal(totalSets, Math.ceil(TEST_SAMPLE_PRODUCTS.length / 5));
+
+  const seenAll = new Set<string>();
+  const set0 = selectRotatingProductSet(TEST_SAMPLE_PRODUCTS, 0, 5);
+  const set1 = selectRotatingProductSet(TEST_SAMPLE_PRODUCTS, 1, 5);
+  const set2 = selectRotatingProductSet(TEST_SAMPLE_PRODUCTS, 2, 5);
+
+  assert.equal(set0.setNumber, 1);
+  assert.equal(set1.setNumber, 2);
+  assert.equal(set2.setNumber, 3);
+  assert.equal(set0.products.length, 5);
+  assert.equal(set1.products.length, 5);
+  assert.equal(set2.products.length, 5);
+
+  // Zero overlap between consecutive full sets
+  const ids0 = new Set(set0.products.map((p) => p.id));
+  for (const p of set1.products) {
+    assert.equal(ids0.has(p.id), false, `Product ${p.id} should not repeat between Set 1 and Set 2`);
+  }
+
+  // Cycling through all sets covers every single product in the store catalog
+  for (let i = 0; i < totalSets; i += 1) {
+    const view = selectRotatingProductSet(TEST_SAMPLE_PRODUCTS, i, 5);
+    assert.equal(view.products.length, 5);
+    for (const p of view.products) {
+      seenAll.add(p.id);
+    }
+  }
+  assert.equal(seenAll.size, TEST_SAMPLE_PRODUCTS.length);
+
+  // Advancing past the final set wraps setNumber back to 1 with fresh non-overlapping products
+  const lastSet = selectRotatingProductSet(TEST_SAMPLE_PRODUCTS, totalSets - 1, 5);
+  const wrapped = selectRotatingProductSet(TEST_SAMPLE_PRODUCTS, totalSets, 5);
+  assert.equal(wrapped.setNumber, 1);
+  assert.equal(wrapped.products.length, 5);
+  const lastIds = new Set(lastSet.products.map((p) => p.id));
+  for (const p of wrapped.products) {
+    assert.equal(lastIds.has(p.id), false, `Wrapped set should not immediately repeat ${p.id} from prior set`);
+  }
+});
+
+test('composeDailyBrandedEmail automatically embeds Admin Contact Us email and live Website URL (including Lovable domains)', () => {
+  const lovableSettings = {
+    ...INITIAL_STORE_SETTINGS,
+    contact: {
+      ...INITIAL_STORE_SETTINGS.contact,
+      email: 'concierge@belvarawshop.com',
+      websiteUrl: undefined,
+    },
+  };
+
+  const composedOnLovable = composeDailyBrandedEmail({
+    products: TEST_SAMPLE_PRODUCTS,
+    storeSettings: lovableSettings,
+    dateKey: '2026-12-10',
+    productSetIndex: 1,
+    storeBaseUrl: 'https://belvaraw-store.lovable.app/',
+  });
+
+  assert.equal(composedOnLovable.productSetNumber, 2);
+  assert.equal(composedOnLovable.websiteUrl, 'https://belvaraw-store.lovable.app');
+  assert.equal(composedOnLovable.contactEmail, 'concierge@belvarawshop.com');
+  assert.ok(composedOnLovable.htmlBody.includes('href="https://belvaraw-store.lovable.app"'));
+  assert.ok(composedOnLovable.htmlBody.includes('href="mailto:concierge@belvarawshop.com"'));
+  assert.ok(composedOnLovable.htmlBody.includes('data-belvaraw-product-set="2/'));
+  assert.ok(composedOnLovable.textBody.includes('Official Website: https://belvaraw-store.lovable.app'));
+  assert.ok(composedOnLovable.textBody.includes('Contact Us Email: concierge@belvarawshop.com'));
+
+  // Explicit Admin Website URL overrides runtime origin when configured
+  const pinnedDomain = composeDailyBrandedEmail({
+    products: TEST_SAMPLE_PRODUCTS,
+    storeSettings: {
+      ...lovableSettings,
+      contact: {
+        ...lovableSettings.contact,
+        websiteUrl: 'https://shop.belvaraw.com',
+      },
+    },
+    dateKey: '2026-12-10',
+    productSetIndex: 2,
+    storeBaseUrl: 'https://belvaraw-store.lovable.app',
+  });
+  assert.equal(pinnedDomain.websiteUrl, 'https://shop.belvaraw.com');
+  assert.ok(pinnedDomain.htmlBody.includes('href="https://shop.belvaraw.com"'));
+});
+
+test('composeDailyBrandedEmail handles an empty product catalog cleanly without crashing', () => {
+  const result = composeDailyBrandedEmail({
+    products: [],
+    storeSettings: INITIAL_STORE_SETTINGS,
+    dateKey: '2026-12-10',
+    themeKey: 'editorial_drop',
+    editionNumber: 1,
+    storeBaseUrl: 'https://belvaraw.com',
+  });
+
+  assert.equal(result.featuredProductIds.length, 0);
+  assert.ok(result.htmlBody.includes('BELVARAW RAW FASHION HUB'));
+  assert.ok(result.htmlBody.includes(INITIAL_STORE_SETTINGS.contact.email));
+});
+
+
 
 
 

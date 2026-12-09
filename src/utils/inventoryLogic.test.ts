@@ -237,7 +237,7 @@ test('computeInventoryAnalytics calculates KPIs and excludes cancelled orders', 
   assert.equal(snap.attentionQueue.length, 1);
 });
 
-test('buildProductSlides returns 4 distinct slideable gallery angles', () => {
+test('buildProductSlides returns 4 distinct slideable gallery angles for single/empty-image items', () => {
   const slides = buildProductSlides(sampleProducts[0], 0, '/fallback.jpg');
   assert.equal(slides.length, 4);
   assert.deepEqual(
@@ -245,6 +245,21 @@ test('buildProductSlides returns 4 distinct slideable gallery angles', () => {
     ['front', 'back', 'detail', 'campaign']
   );
   assert.equal(slides[3].imageUrl, '/fallback.jpg');
+});
+
+test('buildProductSlides preserves all 7 un-mirrored gallery photos for multi-photo products', () => {
+  const sevenImages = Array.from({ length: 7 }, (_, i) => `/assets/aistudio/photo-${i + 1}.jpeg`);
+  const multiPhotoProduct: Product = {
+    ...sampleProducts[0],
+    images: sevenImages,
+  };
+  const slides = buildProductSlides(multiPhotoProduct, 0, '/fallback.jpg');
+  assert.equal(slides.length, 7);
+  assert.deepEqual(
+    slides.map((s) => s.imageUrl),
+    sevenImages
+  );
+  assert.ok(slides.every((s) => s.viewMode === 'front'));
 });
 
 test('getRelatedProducts excludes current item and respects limit', () => {

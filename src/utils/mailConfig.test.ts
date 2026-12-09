@@ -10,7 +10,9 @@ import {
   isResendDomainVerificationError,
   normalizeWebsiteNoReplyConfig,
   parseFromHeaderToNoReplyConfig,
+  resolveLiveWebsiteUrl,
   sanitizeFromDisplayName,
+  sanitizeWebsiteUrl,
   suggestNoReplyForDomain,
   validateNoReplyEmailAddress,
   validateResendApiKeyFormat,
@@ -121,3 +123,43 @@ test('suggestNoReplyForDomain and isResendDomainVerificationError work accuratel
   assert.equal(isResendDomainVerificationError('Invalid API key'), false);
   assert.equal(sanitizeFromDisplayName('  Belvaraw "Raw" <Hub>\n'), 'Belvaraw Raw Hub');
 });
+
+test('sanitizeWebsiteUrl and resolveLiveWebsiteUrl auto-detect live domain across AI Studio, Lovable, and custom domains', () => {
+  assert.equal(sanitizeWebsiteUrl('belvaraw.com/'), 'https://belvaraw.com');
+  assert.equal(sanitizeWebsiteUrl('https://my-store.lovable.app/path'), 'https://my-store.lovable.app');
+  assert.equal(sanitizeWebsiteUrl('javascript:alert(1)'), '');
+  assert.equal(sanitizeWebsiteUrl('MY_APP_URL'), '');
+
+  // Explicit Admin Website URL wins first
+  assert.equal(
+    resolveLiveWebsiteUrl({
+      explicitWebsiteUrl: 'https://shop.belvaraw.com/',
+      runtimeOrigin: 'https://my-store.lovable.app',
+      envUrl: 'https://ais-dev.run.app',
+    }),
+    'https://shop.belvaraw.com'
+  );
+
+  // Runtime origin (e.g., Lovable domain) wins automatically when no explicit URL is set
+  assert.equal(
+    resolveLiveWebsiteUrl({
+      explicitWebsiteUrl: '',
+      runtimeOrigin: 'https://belvaraw-fashion.lovable.app',
+      envUrl: 'https://ais-dev.run.app',
+    }),
+    'https://belvaraw-fashion.lovable.app'
+  );
+
+  // Env URL wins when runtimeOrigin is unavailable
+  assert.equal(
+    resolveLiveWebsiteUrl({
+      runtimeOrigin: '',
+      envUrl: 'https://custom-env.belvaraw.com/',
+    }),
+    'https://custom-env.belvaraw.com'
+  );
+
+  // Safe default fallback
+  assert.equal(resolveLiveWebsiteUrl({}), 'https://belvaraw.com');
+});
+

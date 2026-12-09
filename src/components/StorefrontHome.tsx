@@ -8,6 +8,7 @@ import { ComboBuilderSection } from './ComboBuilderSection';
 import { ProductCard } from './ProductCard';
 import { ReviewsSection } from './ReviewsSection';
 import { ScrollCrossfadeImageStack } from './ScrollCrossfadeImageStack';
+import { ScrollReveal } from './ScrollReveal';
 import type { AppView } from './Navbar';
 
 interface StorefrontHomeProps {
@@ -19,44 +20,44 @@ interface StorefrontHomeProps {
 
 const HERO_CAMPAIGNS = [
   {
-    id: 'hero-edition-26',
-    chapter: '01 / EDITION 26',
-    eyebrow: 'BELVARAW RAW FASHION HUB · SIGNATURE EDITION 26 · WORLDWIDE',
-    headline: 'Architectural Clothes, Luxury Bags & Footwear',
-    cta: 'Explore All Products',
+    id: 'hero-new-arrivals',
+    chapter: '01 / NEW ARRIVALS',
+    eyebrow: 'BELVARAW RAW FASHION HUB · WORLDWIDE SHIPPING',
+    headline: 'Quality Clothing, Leather Bags & Footwear',
+    cta: 'Shop All Products',
     targetCategory: 'All',
     image: STOREFRONT_DESIGN_IMAGES.heroAtelier,
-    alt: 'Belvaraw Raw Fashion Hub Signature 26 Editorial Campaign',
+    alt: 'Belvaraw Raw Fashion Hub New Arrivals Collection',
   },
   {
-    id: 'hero-atelier-croc',
-    chapter: '02 / BAGS & LEATHER',
-    eyebrow: 'BELVARAW LEATHER STUDIO · STRUCTURED TOTES & OUTERWEAR',
-    headline: 'Sculpted Croc-Embossed Leather, Luxury Bags & Outerwear',
-    cta: 'Shop Luxury Bags',
+    id: 'hero-bags-leather',
+    chapter: '02 / BAGS & OUTERWEAR',
+    eyebrow: 'BELVARAW LEATHER GOODS · WORK TOTES & JACKETS',
+    headline: 'Genuine Leather Bags, Travel Duffles & Jackets',
+    cta: 'Shop Leather Bags',
     targetCategory: 'Bags',
     image: STOREFRONT_DESIGN_IMAGES.heroMinimalRack,
-    alt: 'Belvaraw Raw Fashion Hub Minimalist Atelier Editorial',
+    alt: 'Belvaraw Raw Fashion Hub Leather Bags and Jackets',
   },
   {
-    id: 'hero-tracksuits',
-    chapter: '03 / FOOTWEAR & SETS',
-    eyebrow: 'MONOCHROME UNIFORM · RUNWAY BOOTS & TRACKSUITS',
-    headline: 'Heavyweight Cotton Sets & Hand-Lasted Footwear',
-    cta: 'Shop Shoes & Footwear',
+    id: 'hero-footwear-sets',
+    chapter: '03 / SHOES & SETS',
+    eyebrow: 'EVERYDAY ESSENTIALS · BOOTS, SNEAKERS & TRACKSUITS',
+    headline: 'Heavyweight Cotton Sets & Comfortable Footwear',
+    cta: 'Shop Shoes & Boots',
     targetCategory: 'Shoes',
     image: STOREFRONT_DESIGN_IMAGES.heroConcreteGallery,
-    alt: 'Belvaraw Raw Fashion Hub Architectural Flagship Editorial',
+    alt: 'Belvaraw Raw Fashion Hub Footwear and Tracksuits',
   },
 ];
 
 const MARQUEE_ITEMS = [
   'BELVARAW RAW FASHION HUB',
-  'SIGNATURE EDITION 26',
-  'LUXURY CLOTHES, BAGS & SHOES',
-  'SMALL-RUN CRAFTSMANSHIP',
+  'NEW SEASON ARRIVALS',
+  'CLOTHING, LEATHER BAGS & SHOES',
+  'QUALITY FABRICS & FINISH',
   'WORLDWIDE EXPRESS DELIVERY',
-  'ATELIER LEATHER & FOOTWEAR',
+  'EASY 14-DAY RETURNS',
 ];
 
 const CATEGORY_CARDS = [
@@ -121,8 +122,8 @@ const CATEGORY_CARDS = [
     ],
   },
   {
-    id: 'cat-shorts',
-    label: 'SHORTS',
+    id: 'cat-trousers',
+    label: 'TROUSERS',
     targetCategory: 'Bottoms',
     images: [
       STOREFRONT_DESIGN_IMAGES.editorialDenim,
@@ -322,7 +323,7 @@ export function StorefrontHome({
               {activeHero.eyebrow}
             </p>
             <h1
-              className="font-display text-4xl sm:text-5xl lg:text-6xl font-semibold tracking-[-0.02em] text-white max-w-2xl leading-[1.06]"
+              className="font-display text-4xl sm:text-5xl lg:text-6xl font-semibold tracking-[-0.02em] text-white max-w-2xl leading-[1.06] animate-rfh-hero-reveal"
               style={{ textWrap: 'balance' }}
             >
               {activeHero.headline}
@@ -331,7 +332,7 @@ export function StorefrontHome({
               <button
                 type="button"
                 onClick={() => onNavigate('catalog', activeHero.targetCategory)}
-                className="group inline-flex items-center gap-2.5 px-8 py-3.5 bg-white text-[#111111] text-xs font-semibold tracking-[0.18em] uppercase hover:bg-[#F3F3F3] hover:scale-[1.02] active:scale-[0.98] transition-all cursor-pointer"
+                className="group rfh-btn-sheen inline-flex items-center gap-2.5 px-8 py-3.5 bg-white text-[#111111] text-xs font-semibold tracking-[0.18em] uppercase hover:bg-[#F3F3F3] hover:-translate-y-0.5 active:scale-[0.98] transition-all duration-300 cursor-pointer"
               >
                 <span>{activeHero.cta}</span>
                 <ArrowRight className="w-3.5 h-3.5 transition-transform duration-300 group-hover:translate-x-1" />
@@ -397,62 +398,64 @@ export function StorefrontHome({
       </div>
 
       {/* 2. SLIDING EDITION REEL — Smooth Horizontal Storefront Product Slider */}
-      <section
-        aria-labelledby="sliding-reel-heading"
-        className="max-w-[1440px] mx-auto px-4 sm:px-8 pt-14 pb-8 border-b border-[#EFEFEF]"
-      >
-        <div className="flex items-center justify-between gap-4 mb-7">
-          <div>
-            <p className="text-[10px] tracking-[0.2em] uppercase text-[#737373] mb-1">
-              SIGNATURE SHOWCASE
-            </p>
-            <h2
-              id="sliding-reel-heading"
-              className="text-xs sm:text-sm font-semibold tracking-[0.18em] uppercase text-[#111111]"
-            >
-              NEW RELEASES SLIDER
-            </h2>
-          </div>
-
-          <div className="flex items-center gap-2 shrink-0">
-            <button
-              type="button"
-              onClick={() => slideTrack(newDropsSliderRef, -1)}
-              aria-label="Slide new releases left"
-              className="w-9 h-9 border border-[#D4D4D4] inline-flex items-center justify-center text-[#111111] hover:border-[#111111] transition-colors cursor-pointer"
-            >
-              <ChevronLeft className="w-4 h-4" />
-            </button>
-            <button
-              type="button"
-              onClick={() => slideTrack(newDropsSliderRef, 1)}
-              aria-label="Slide new releases right"
-              className="w-9 h-9 border border-[#D4D4D4] inline-flex items-center justify-center text-[#111111] hover:border-[#111111] transition-colors cursor-pointer"
-            >
-              <ChevronRight className="w-4 h-4" />
-            </button>
-          </div>
-        </div>
-
-        <div
-          ref={newDropsSliderRef}
-          aria-label="New releases horizontal product slider"
-          className="flex gap-5 overflow-x-auto no-scrollbar snap-x snap-mandatory pb-4"
+      {slidingShowcaseProducts.length > 0 && (
+        <section
+          aria-labelledby="sliding-reel-heading"
+          className="max-w-[1440px] mx-auto px-4 sm:px-8 pt-14 pb-8 border-b border-[#EFEFEF]"
         >
-          {slidingShowcaseProducts.map((product) => (
-            <div
-              key={`slide-${product.id}`}
-              className="w-[78%] sm:w-[44%] lg:w-[23.5%] shrink-0 snap-start"
-            >
-              <ProductCard
-                product={product}
-                onQuickView={onQuickView}
-                onOpenProduct={onOpenProduct}
-              />
+          <div className="flex items-center justify-between gap-4 mb-7">
+            <div>
+              <p className="text-[10px] tracking-[0.2em] uppercase text-[#737373] mb-1">
+                JUST IN
+              </p>
+              <h2
+                id="sliding-reel-heading"
+                className="text-xs sm:text-sm font-semibold tracking-[0.18em] uppercase text-[#111111]"
+              >
+                NEW ARRIVALS
+              </h2>
             </div>
-          ))}
-        </div>
-      </section>
+
+            <div className="flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={() => slideTrack(newDropsSliderRef, -1)}
+                aria-label="Slide new releases left"
+                className="w-9 h-9 border border-[#D4D4D4] inline-flex items-center justify-center text-[#111111] hover:border-[#111111] transition-colors cursor-pointer"
+              >
+                <ChevronLeft className="w-4 h-4" />
+              </button>
+              <button
+                type="button"
+                onClick={() => slideTrack(newDropsSliderRef, 1)}
+                aria-label="Slide new releases right"
+                className="w-9 h-9 border border-[#D4D4D4] inline-flex items-center justify-center text-[#111111] hover:border-[#111111] transition-colors cursor-pointer"
+              >
+                <ChevronRight className="w-4 h-4" />
+              </button>
+            </div>
+          </div>
+
+          <div
+            ref={newDropsSliderRef}
+            aria-label="New releases horizontal product slider"
+            className="flex gap-5 overflow-x-auto no-scrollbar snap-x snap-mandatory pb-4"
+          >
+            {slidingShowcaseProducts.map((product) => (
+              <div
+                key={`slide-${product.id}`}
+                className="w-[78%] sm:w-[44%] lg:w-[23.5%] shrink-0 snap-start"
+              >
+                <ProductCard
+                  product={product}
+                  onQuickView={onQuickView}
+                  onOpenProduct={onOpenProduct}
+                />
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
 
       {/* 3. FEATURED Product Grid with LOAD MORE Button */}
       <section
@@ -475,22 +478,40 @@ export function StorefrontHome({
           </button>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-x-6 gap-y-12">
-          {displayedFeatured.map((product) => (
-            <ProductCard
-              key={product.id}
-              product={product}
-              onQuickView={onQuickView}
-              onOpenProduct={onOpenProduct}
-            />
-          ))}
-        </div>
+        <ScrollReveal>
+          {displayedFeatured.length === 0 ? (
+            <div className="py-16 px-6 text-center border border-[#EFEFEF] bg-[#FAFAFA]">
+              <p className="text-[11px] font-medium tracking-[0.2em] uppercase text-[#737373] mb-2">
+                New Collection Coming Soon
+              </p>
+              <p className="text-sm text-[#525252] max-w-md mx-auto leading-relaxed">
+                Our new clothing, footwear, and bag styles are being prepared and will appear here as soon as they are added.
+              </p>
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-x-6 gap-y-12">
+              {displayedFeatured.map((product, idx) => (
+                <div
+                  key={product.id}
+                  className="animate-rfh-fade-up"
+                  style={{ animationDelay: `${Math.min(idx % 4, 3) * 65}ms` }}
+                >
+                  <ProductCard
+                    product={product}
+                    onQuickView={onQuickView}
+                    onOpenProduct={onOpenProduct}
+                  />
+                </div>
+              ))}
+            </div>
+          )}
+        </ScrollReveal>
 
         {/* LOAD MORE Button */}
         {remainingFeatured > 0 && (
           <div className="mt-12 flex flex-col items-center gap-3">
             <p className="text-xs text-[#737373] tabular-nums">
-              Showing {displayedFeatured.length} of {orderedFeaturedPool.length} editions
+              Showing {displayedFeatured.length} of {orderedFeaturedPool.length} products
             </p>
             <button
               type="button"
@@ -508,7 +529,9 @@ export function StorefrontHome({
       </section>
 
       {/* 4. BEST WORN TOGETHER — Interactive Combo Set Builder */}
-      <ComboBuilderSection onQuickView={onQuickView} onComboAdded={onComboAdded} />
+      <ScrollReveal>
+        <ComboBuilderSection onQuickView={onQuickView} onComboAdded={onComboAdded} />
+      </ScrollReveal>
 
       {/* 5. 4-Column Category Strip Carousel (Scroll Auto-Changing Pictures) */}
       <section
@@ -587,7 +610,7 @@ export function StorefrontHome({
             />
             <div className="absolute top-6 left-8 sm:top-9 sm:left-12 z-[3] flex items-center gap-3">
               <span className="text-[10px] font-medium tracking-[0.26em] uppercase text-white/75">
-                01 / DROP
+                01 / NEW IN
               </span>
               <span className="inline-flex items-center gap-1" aria-hidden="true">
                 {SPLIT_NEW_RELEASES_IMAGES.map((_, idx) => (
@@ -632,7 +655,7 @@ export function StorefrontHome({
             />
             <div className="absolute top-6 left-8 sm:top-9 sm:left-12 z-[3] flex items-center gap-3">
               <span className="text-[10px] font-medium tracking-[0.26em] uppercase text-white/75">
-                02 / SERIES
+                02 / SETS
               </span>
               <span className="inline-flex items-center gap-1" aria-hidden="true">
                 {SPLIT_TRACKSUITS_IMAGES.map((_, idx) => (
@@ -661,61 +684,63 @@ export function StorefrontHome({
       {/* 6B. Full-Width Animated Atelier Croc Leather Spotlight Banner (Scroll Auto-Changing) */}
       <section
         ref={crocBannerRef}
-        aria-label="Atelier Croc Leather Campaign"
+        aria-label="Leather and Denim Outerwear Campaign"
         className="max-w-[1440px] mx-auto px-4 sm:px-8 pt-2 pb-6"
       >
-        <div className="group relative w-full min-h-[340px] sm:min-h-[420px] overflow-hidden bg-[#141414]">
-          <ScrollCrossfadeImageStack
-            images={ATELIER_CROC_IMAGES}
-            activeIndex={crocSpotlightIdx}
-            alt="Atelier Croc Embossed Leather Outerwear Editorial"
-            imgClassName="animate-rfh-breathe"
-          />
-          <div
-            aria-hidden="true"
-            className="pointer-events-none absolute inset-y-0 -left-1/3 z-[2] w-1/3 bg-gradient-to-r from-transparent via-white/25 to-transparent animate-rfh-sheen"
-          />
-          <div
-            aria-hidden="true"
-            className="absolute inset-0 z-[2] bg-gradient-to-r from-black/85 via-black/55 to-black/20"
-          />
-          <div className="relative z-10 h-full min-h-[340px] sm:min-h-[420px] flex flex-col justify-end sm:justify-center p-7 sm:p-14 max-w-xl">
-            <div className="flex items-center gap-3 mb-3">
-              <p className="text-[10px] font-semibold tracking-[0.28em] uppercase text-white/75">
-                CAPSULE SPOTLIGHT · LIMITED RUN
-              </p>
-              <span className="inline-flex items-center gap-1" aria-hidden="true">
-                {ATELIER_CROC_IMAGES.map((_, idx) => (
-                  <span
-                    key={idx}
-                    className={`h-[2px] transition-all duration-300 ${
-                      idx === crocSpotlightIdx ? 'w-5 bg-white' : 'w-2 bg-white/40'
-                    }`}
-                  />
-                ))}
-              </span>
-            </div>
-            <h2
-              className="font-display text-2xl sm:text-4xl font-semibold tracking-[-0.02em] text-white leading-[1.1]"
-              style={{ textWrap: 'balance' }}
-            >
-              ATELIER CROC LEATHER
-            </h2>
-            <p className="mt-3 text-xs sm:text-sm text-white/80 leading-relaxed max-w-md">
-              Embossed croc-grain finishes cut in structured proportions with tonal hardware—engineered to anchor every silhouette.
-            </p>
-            <div className="mt-6">
-              <button
-                type="button"
-                onClick={() => onNavigate('catalog', 'Outerwear')}
-                className="inline-flex items-center gap-2.5 px-7 py-3 bg-white text-[#111111] text-[11px] font-semibold tracking-[0.18em] uppercase hover:bg-[#F3F3F3] hover:scale-[1.02] active:scale-[0.98] transition-all cursor-pointer"
+        <ScrollReveal variant="scale">
+          <div className="group relative w-full min-h-[340px] sm:min-h-[420px] overflow-hidden bg-[#141414]">
+            <ScrollCrossfadeImageStack
+              images={ATELIER_CROC_IMAGES}
+              activeIndex={crocSpotlightIdx}
+              alt="Leather and Denim Outerwear Collection"
+              imgClassName="animate-rfh-breathe"
+            />
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-y-0 -left-1/3 z-[2] w-1/3 bg-gradient-to-r from-transparent via-white/25 to-transparent animate-rfh-sheen"
+            />
+            <div
+              aria-hidden="true"
+              className="absolute inset-0 z-[2] bg-gradient-to-r from-black/85 via-black/55 to-black/20"
+            />
+            <div className="relative z-10 h-full min-h-[340px] sm:min-h-[420px] flex flex-col justify-end sm:justify-center p-7 sm:p-14 max-w-xl">
+              <div className="flex items-center gap-3 mb-3">
+                <p className="text-[10px] font-semibold tracking-[0.28em] uppercase text-white/75">
+                  FEATURED COLLECTION · OUTERWEAR
+                </p>
+                <span className="inline-flex items-center gap-1" aria-hidden="true">
+                  {ATELIER_CROC_IMAGES.map((_, idx) => (
+                    <span
+                      key={idx}
+                      className={`h-[2px] transition-all duration-300 ${
+                        idx === crocSpotlightIdx ? 'w-5 bg-white' : 'w-2 bg-white/40'
+                      }`}
+                    />
+                  ))}
+                </span>
+              </div>
+              <h2
+                className="font-display text-2xl sm:text-4xl font-semibold tracking-[-0.02em] text-white leading-[1.1]"
+                style={{ textWrap: 'balance' }}
               >
-                <span>Explore Outerwear</span>
-                <ArrowRight className="w-3.5 h-3.5 transition-transform duration-300 group-hover:translate-x-1" />
-              </button>
+                LEATHER &amp; DENIM JACKETS
+              </h2>
+              <p className="mt-3 text-xs sm:text-sm text-white/80 leading-relaxed max-w-md">
+                Durable textured leather jackets and heavyweight washed denim layers designed for everyday wear and clean layering.
+              </p>
+              <div className="mt-6">
+                <button
+                  type="button"
+                  onClick={() => onNavigate('catalog', 'Outerwear')}
+                  className="rfh-btn-sheen inline-flex items-center gap-2.5 px-7 py-3 bg-white text-[#111111] text-[11px] font-semibold tracking-[0.18em] uppercase hover:bg-[#F3F3F3] hover:-translate-y-0.5 active:scale-[0.98] transition-all duration-300 cursor-pointer"
+                >
+                  <span>Shop Outerwear</span>
+                  <ArrowRight className="w-3.5 h-3.5 transition-transform duration-300 group-hover:translate-x-1" />
+                </button>
+              </div>
             </div>
           </div>
-        </div>
+        </ScrollReveal>
       </section>
 
       {/* 6C. BAGS & SHOES Sliding Showcase */}
@@ -788,127 +813,133 @@ export function StorefrontHome({
       )}
 
       {/* 7. WOMEN Sliding Showcase */}
-      <section
-        aria-labelledby="women-heading"
-        className="max-w-[1440px] mx-auto px-4 sm:px-8 py-12 sm:py-16"
-      >
-        <div className="flex items-center justify-between mb-8 gap-4">
-          <h2
-            id="women-heading"
-            className="text-xs font-semibold tracking-[0.18em] uppercase text-[#111111]"
-          >
-            WOMEN
-          </h2>
-          <div className="flex items-center gap-4">
-            <button
-              type="button"
-              onClick={() => onNavigate('catalog', 'Women')}
-              className="text-xs tracking-[0.08em] text-[#111111] underline underline-offset-4 hover:text-[#525252] cursor-pointer"
+      {womenProducts.length > 0 && (
+        <section
+          aria-labelledby="women-heading"
+          className="max-w-[1440px] mx-auto px-4 sm:px-8 py-12 sm:py-16"
+        >
+          <div className="flex items-center justify-between mb-8 gap-4">
+            <h2
+              id="women-heading"
+              className="text-xs font-semibold tracking-[0.18em] uppercase text-[#111111]"
             >
-              Shop Women
-            </button>
-            <div className="hidden sm:flex items-center gap-1.5">
+              WOMEN
+            </h2>
+            <div className="flex items-center gap-4">
               <button
                 type="button"
-                onClick={() => slideTrack(womenSliderRef, -1)}
-                aria-label="Slide women editions left"
-                className="w-8 h-8 border border-[#D4D4D4] inline-flex items-center justify-center hover:border-[#111111] cursor-pointer"
+                onClick={() => onNavigate('catalog', 'Women')}
+                className="text-xs tracking-[0.08em] text-[#111111] underline underline-offset-4 hover:text-[#525252] cursor-pointer"
               >
-                <ChevronLeft className="w-3.5 h-3.5" />
+                Shop Women
               </button>
-              <button
-                type="button"
-                onClick={() => slideTrack(womenSliderRef, 1)}
-                aria-label="Slide women editions right"
-                className="w-8 h-8 border border-[#D4D4D4] inline-flex items-center justify-center hover:border-[#111111] cursor-pointer"
-              >
-                <ChevronRight className="w-3.5 h-3.5" />
-              </button>
+              <div className="hidden sm:flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => slideTrack(womenSliderRef, -1)}
+                  aria-label="Slide women products left"
+                  className="w-8 h-8 border border-[#D4D4D4] inline-flex items-center justify-center hover:border-[#111111] cursor-pointer"
+                >
+                  <ChevronLeft className="w-3.5 h-3.5" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => slideTrack(womenSliderRef, 1)}
+                  aria-label="Slide women products right"
+                  className="w-8 h-8 border border-[#D4D4D4] inline-flex items-center justify-center hover:border-[#111111] cursor-pointer"
+                >
+                  <ChevronRight className="w-3.5 h-3.5" />
+                </button>
+              </div>
             </div>
           </div>
-        </div>
 
-        <div
-          ref={womenSliderRef}
-          className="flex gap-6 overflow-x-auto no-scrollbar snap-x snap-mandatory pb-2"
-        >
-          {womenProducts.map((product) => (
-            <div
-              key={product.id}
-              className="w-[80%] sm:w-[46%] lg:w-[31.5%] shrink-0 snap-start"
-            >
-              <ProductCard
-                product={product}
-                onQuickView={onQuickView}
-                onOpenProduct={onOpenProduct}
-              />
-            </div>
-          ))}
-        </div>
-      </section>
+          <div
+            ref={womenSliderRef}
+            className="flex gap-6 overflow-x-auto no-scrollbar snap-x snap-mandatory pb-2"
+          >
+            {womenProducts.map((product) => (
+              <div
+                key={product.id}
+                className="w-[80%] sm:w-[46%] lg:w-[31.5%] shrink-0 snap-start"
+              >
+                <ProductCard
+                  product={product}
+                  onQuickView={onQuickView}
+                  onOpenProduct={onOpenProduct}
+                />
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
 
       {/* 8. ACCESSORIES Sliding Showcase */}
-      <section
-        aria-labelledby="accessories-heading"
-        className="max-w-[1440px] mx-auto px-4 sm:px-8 py-12 sm:py-16 border-t border-[#EFEFEF]"
-      >
-        <div className="flex items-center justify-between mb-8 gap-4">
-          <h2
-            id="accessories-heading"
-            className="text-xs font-semibold tracking-[0.18em] uppercase text-[#111111]"
-          >
-            ACCESSORIES
-          </h2>
-          <div className="flex items-center gap-4">
-            <button
-              type="button"
-              onClick={() => onNavigate('catalog', 'Accessories')}
-              className="text-xs tracking-[0.08em] text-[#111111] underline underline-offset-4 hover:text-[#525252] cursor-pointer"
+      {accessoryProducts.length > 0 && (
+        <section
+          aria-labelledby="accessories-heading"
+          className="max-w-[1440px] mx-auto px-4 sm:px-8 py-12 sm:py-16 border-t border-[#EFEFEF]"
+        >
+          <div className="flex items-center justify-between mb-8 gap-4">
+            <h2
+              id="accessories-heading"
+              className="text-xs font-semibold tracking-[0.18em] uppercase text-[#111111]"
             >
-              Shop Accessories
-            </button>
-            <div className="hidden sm:flex items-center gap-1.5">
+              ACCESSORIES
+            </h2>
+            <div className="flex items-center gap-4">
               <button
                 type="button"
-                onClick={() => slideTrack(accessoriesSliderRef, -1)}
-                aria-label="Slide accessories left"
-                className="w-8 h-8 border border-[#D4D4D4] inline-flex items-center justify-center hover:border-[#111111] cursor-pointer"
+                onClick={() => onNavigate('catalog', 'Accessories')}
+                className="text-xs tracking-[0.08em] text-[#111111] underline underline-offset-4 hover:text-[#525252] cursor-pointer"
               >
-                <ChevronLeft className="w-3.5 h-3.5" />
+                Shop Accessories
               </button>
-              <button
-                type="button"
-                onClick={() => slideTrack(accessoriesSliderRef, 1)}
-                aria-label="Slide accessories right"
-                className="w-8 h-8 border border-[#D4D4D4] inline-flex items-center justify-center hover:border-[#111111] cursor-pointer"
-              >
-                <ChevronRight className="w-3.5 h-3.5" />
-              </button>
+              <div className="hidden sm:flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => slideTrack(accessoriesSliderRef, -1)}
+                  aria-label="Slide accessories left"
+                  className="w-8 h-8 border border-[#D4D4D4] inline-flex items-center justify-center hover:border-[#111111] cursor-pointer"
+                >
+                  <ChevronLeft className="w-3.5 h-3.5" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => slideTrack(accessoriesSliderRef, 1)}
+                  aria-label="Slide accessories right"
+                  className="w-8 h-8 border border-[#D4D4D4] inline-flex items-center justify-center hover:border-[#111111] cursor-pointer"
+                >
+                  <ChevronRight className="w-3.5 h-3.5" />
+                </button>
+              </div>
             </div>
           </div>
-        </div>
 
-        <div
-          ref={accessoriesSliderRef}
-          className="flex gap-6 overflow-x-auto no-scrollbar snap-x snap-mandatory pb-2"
-        >
-          {accessoryProducts.map((product) => (
-            <div
-              key={product.id}
-              className="w-[80%] sm:w-[46%] lg:w-[31.5%] shrink-0 snap-start"
-            >
-              <ProductCard
-                product={product}
-                onQuickView={onQuickView}
-                onOpenProduct={onOpenProduct}
-              />
-            </div>
-          ))}
-        </div>
-      </section>
+          <div
+            ref={accessoriesSliderRef}
+            className="flex gap-6 overflow-x-auto no-scrollbar snap-x snap-mandatory pb-2"
+          >
+            {accessoryProducts.map((product) => (
+              <div
+                key={product.id}
+                className="w-[80%] sm:w-[46%] lg:w-[31.5%] shrink-0 snap-start"
+              >
+                <ProductCard
+                  product={product}
+                  onQuickView={onQuickView}
+                  onOpenProduct={onOpenProduct}
+                />
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
 
       {/* 9. STORE CLIENT REVIEWS & STAR RATINGS */}
-      <ReviewsSection scope="store" />
+      <ScrollReveal>
+        <ReviewsSection scope="store" />
+      </ScrollReveal>
     </main>
   );
 }

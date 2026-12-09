@@ -108,7 +108,7 @@ const ADMIN_MENU_GROUPS: AdminMenuGroup[] = [
       {
         key: 'overview',
         label: 'Analytics Overview',
-        description: 'Live revenue, inventory balance, and top-performing editions.',
+        description: 'Live revenue, inventory balance, and top-selling products.',
         icon: BarChart3,
       },
       {
@@ -295,10 +295,18 @@ export function AdminDashboard({ onReturnToStore, onOpenAuth }: AdminDashboardPr
     setActiveTab(tab);
     setAdminMenuOpen(false);
     const targetPath = tab === 'overview' ? '/admin' : `/admin/${tab}`;
-    if (typeof window !== 'undefined' && window.location.pathname !== targetPath) {
-      window.history.pushState({}, '', targetPath);
+    try {
+      if (typeof window !== 'undefined' && window.location.pathname !== targetPath) {
+        window.history.pushState({}, '', targetPath);
+      }
+    } catch {
+      // Ignore pushState errors in restricted frames
     }
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    try {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    } catch {
+      // Ignore scroll errors
+    }
   };
 
   useEffect(() => {
@@ -939,7 +947,7 @@ export function AdminDashboard({ onReturnToStore, onOpenAuth }: AdminDashboardPr
 
                 <div className="lg:col-span-5 bg-white border border-[#E2E8F0] p-6">
                   <h2 className="font-display text-base font-semibold text-[#0A0A0A]">
-                    Top Performing Editions
+                    Top Selling Products
                   </h2>
                   <p className="text-sm text-[#475569] mt-0.5 mb-5">
                     Ranked by cumulative gross sales value

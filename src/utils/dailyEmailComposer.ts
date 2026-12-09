@@ -17,6 +17,7 @@ import {
   getCurrencyDisplayMeta,
   groupRecipientsByCurrency,
 } from './locationCurrency';
+import { resolveLiveWebsiteUrl } from './mailConfig';
 
 export interface DailyEmailThemeMeta {
   key: DailyEmailThemeKey;
@@ -114,7 +115,7 @@ export interface DailyRebrandDesignSystem {
 export const DAILY_REBRAND_DESIGNS: DailyRebrandDesignSystem[] = [
   {
     key: 'obsidian_monolith',
-    label: 'Obsidian Monolith Edition',
+    label: 'Bold Black & White',
     heroLayout: 'split_left',
     pageBg: '#FFFFFF',
     surfaceBg: '#FFFFFF',
@@ -137,7 +138,7 @@ export const DAILY_REBRAND_DESIGNS: DailyRebrandDesignSystem[] = [
   },
   {
     key: 'ivory_atelier',
-    label: 'Ivory Atelier Monograph',
+    label: 'Warm Ivory Classic',
     heroLayout: 'split_right',
     pageBg: '#F7F4EE',
     surfaceBg: '#FFFDF9',
@@ -160,7 +161,7 @@ export const DAILY_REBRAND_DESIGNS: DailyRebrandDesignSystem[] = [
   },
   {
     key: 'slate_architect',
-    label: 'Slate Architect Runway',
+    label: 'Modern Slate Showcase',
     heroLayout: 'cinematic_banner',
     pageBg: '#F8FAFC',
     surfaceBg: '#FFFFFF',
@@ -183,7 +184,7 @@ export const DAILY_REBRAND_DESIGNS: DailyRebrandDesignSystem[] = [
   },
   {
     key: 'sandstone_capsule',
-    label: 'Sandstone Studio Journal',
+    label: 'Sandstone Store Update',
     heroLayout: 'split_left',
     pageBg: '#FAF8F5',
     surfaceBg: '#FFFFFF',
@@ -206,7 +207,7 @@ export const DAILY_REBRAND_DESIGNS: DailyRebrandDesignSystem[] = [
   },
   {
     key: 'midnight_cobalt',
-    label: 'Midnight Flagship Dispatch',
+    label: 'Midnight Flagship Update',
     heroLayout: 'split_right',
     pageBg: '#FFFFFF',
     surfaceBg: '#FFFFFF',
@@ -229,7 +230,7 @@ export const DAILY_REBRAND_DESIGNS: DailyRebrandDesignSystem[] = [
   },
   {
     key: 'noir_archive',
-    label: 'Noir Gallery Issue',
+    label: 'Clean Black & White',
     heroLayout: 'cinematic_banner',
     pageBg: '#FFFFFF',
     surfaceBg: '#FFFFFF',
@@ -271,17 +272,17 @@ export function pickDailyDesignSystem(
 export const DAILY_EMAIL_THEMES: DailyEmailThemeMeta[] = [
   {
     key: 'editorial_drop',
-    label: 'Daily Editorial Drop — Clothes, Bags & Shoes',
-    eyebrow: 'BELVARAW RAW FASHION HUB · DAILY ATELIER DISPATCH',
-    headline: 'Architectural Clothes, Sculpted Bags & Statement Shoes for Today’s Rotation',
+    label: 'Daily New Arrivals — Clothes, Bags & Shoes',
+    eyebrow: 'BELVARAW RAW FASHION HUB · DAILY STORE UPDATE',
+    headline: 'Quality Clothes, Genuine Leather Bags & Everyday Shoes Now In Stock',
     introParagraph:
-      'Every morning our studio curates heavyweight ready-to-wear clothes, croc-embossed leather bags, architectural footwear, and limited accessories across the Belvaraw Raw Fashion Hub collection—ready for worldwide express dispatch.',
-    editorialNoteTitle: 'The Belvaraw Full-Wardrobe Philosophy',
+      'Explore today’s selection of heavyweight hoodies, tailored knitwear, genuine leather bags, comfortable shoes, and accessories from Belvaraw Raw Fashion Hub—ready for worldwide express delivery.',
+    editorialNoteTitle: 'Why Shop Belvaraw Raw Fashion Hub',
     editorialNoteBodyTemplate:
-      'Every Belvaraw Raw Fashion Hub piece—from structured outerwear and heavyweight tees to full-grain leather totes and sculpted lug-sole boots—is crafted in numbered small runs at {{STUDIO_LOCATION}}. Once a size or edition sells out, restocks are never guaranteed.',
-    ctaLabel: 'Explore Today’s Belvaraw Edit',
+      'Every Belvaraw Raw Fashion Hub item—from jackets and cotton hoodies to leather work totes and everyday boots—is quality-checked at {{STUDIO_LOCATION}} before shipping to your doorstep.',
+    ctaLabel: 'Shop Today’s Featured Products',
     heroImageUrl: CURATED_EMAIL_FASHION_IMAGES.editorialRack,
-    heroImageAlt: 'Belvaraw Raw Fashion Hub curated luxury clothes, bags, and shoes studio rack',
+    heroImageAlt: 'Belvaraw Raw Fashion Hub clothing, leather bags, and shoes showcase',
     lookbookStripUrls: [
       CURATED_EMAIL_FASHION_IMAGES.luxuryBag,
       CURATED_EMAIL_FASHION_IMAGES.studioSneaker,
@@ -289,17 +290,17 @@ export const DAILY_EMAIL_THEMES: DailyEmailThemeMeta[] = [
   },
   {
     key: 'bags_leather_edit',
-    label: 'Belvaraw Luxury Bags & Leather Goods Edit',
-    eyebrow: 'BELVARAW LEATHER GOODS · STRUCTURED TOTES & WEEKENDERS',
-    headline: 'Sculpted Croc-Embossed Totes, Full-Grain Duffles & Leather Staples',
+    label: 'Leather Bags & Travel Goods',
+    eyebrow: 'BELVARAW LEATHER GOODS · WORK TOTES & TRAVEL BAGS',
+    headline: 'Durable Leather Work Totes, Travel Duffles & Everyday Staples',
     introParagraph:
-      'Discover Belvaraw Raw Fashion Hub’s signature carry silhouettes—engineered in matte obsidian crocodile-embossed calfskin, pebbled Italian leather, and brushed gunmetal hardware built to pair effortlessly with our outerwear and footwear.',
-    editorialNoteTitle: 'Hand-Finished Leather & Hardware Craft',
+      'Discover Belvaraw Raw Fashion Hub’s genuine leather bags—including structured work totes and spacious weekend duffles with strong stitching and durable metal hardware.',
+    editorialNoteTitle: 'Built for Everyday Use & Travel',
     editorialNoteBodyTemplate:
-      'Each Belvaraw bag is reinforced with rolled leather handles, suede-lined interiors, and numbered atelier tags inspected directly at {{STUDIO_LOCATION}}. Contact our studio concierge at {{STUDIO_EMAIL}} for bespoke gift wrapping.',
-    ctaLabel: 'Shop Belvaraw Bags & Leather',
+      'Each Belvaraw bag features sturdy handles, soft protective lining, and reinforced seams inspected at {{STUDIO_LOCATION}}. Email our support team at {{STUDIO_EMAIL}} if you have any questions.',
+    ctaLabel: 'Shop Leather Bags',
     heroImageUrl: CURATED_EMAIL_FASHION_IMAGES.luxuryBag,
-    heroImageAlt: 'Belvaraw Raw Fashion Hub luxury leather bags and structured totes editorial',
+    heroImageAlt: 'Belvaraw Raw Fashion Hub leather bags and work totes',
     lookbookStripUrls: [
       CURATED_EMAIL_FASHION_IMAGES.leatherTote,
       CURATED_EMAIL_FASHION_IMAGES.leatherJacket,
@@ -307,17 +308,17 @@ export const DAILY_EMAIL_THEMES: DailyEmailThemeMeta[] = [
   },
   {
     key: 'footwear_runway',
-    label: 'Belvaraw Footwear, Boots & Sneakers Dispatch',
-    eyebrow: 'BELVARAW FOOTWEAR · RUNWAY BOOTS & STUDIO RUNNERS',
-    headline: 'From Sculpted Lug-Sole Combat Boots to Minimalist Italian Runners',
+    label: 'Shoes, Boots & Everyday Sneakers',
+    eyebrow: 'BELVARAW FOOTWEAR · LEATHER BOOTS & LOW-TOP SNEAKERS',
+    headline: 'Comfortable Leather Combat Boots & Clean Low-Top Sneakers',
     introParagraph:
-      'Ground every silhouette with Belvaraw Raw Fashion Hub footwear. Today’s dispatch spotlights hand-lasted calfskin combat boots, bone-and-charcoal studio runners, and tailored ready-to-wear pairings designed for city movement.',
-    editorialNoteTitle: 'Precision Footwear Grading & Worldwide Fit Support',
+      'Step out in comfort with Belvaraw Raw Fashion Hub footwear. Today’s update highlights lace-up leather boots, clean everyday sneakers, and easy outfits to pair with them.',
+    editorialNoteTitle: 'True-to-Size Fit & Support',
     editorialNoteBodyTemplate:
-      'Our footwear lasts are contoured for all-day comfort with Italian calfskin uppers and custom-molded soles. Need exact sizing advice before ordering? Reach our team at {{STUDIO_LOCATION}} via {{STUDIO_PHONE}} or {{STUDIO_EMAIL}}.',
-    ctaLabel: 'Shop Belvaraw Shoes & Footwear',
+      'Our boots and sneakers are designed for all-day comfort with cushioned soles and durable leather uppers. Need sizing help before ordering? Contact our team at {{STUDIO_LOCATION}} via {{STUDIO_PHONE}} or {{STUDIO_EMAIL}}.',
+    ctaLabel: 'Shop Shoes & Boots',
     heroImageUrl: CURATED_EMAIL_FASHION_IMAGES.studioSneaker,
-    heroImageAlt: 'Belvaraw Raw Fashion Hub luxury footwear boots and sneakers showcase',
+    heroImageAlt: 'Belvaraw Raw Fashion Hub boots and sneakers showcase',
     lookbookStripUrls: [
       CURATED_EMAIL_FASHION_IMAGES.designerBoot,
       CURATED_EMAIL_FASHION_IMAGES.streetwearRack,
@@ -325,17 +326,17 @@ export const DAILY_EMAIL_THEMES: DailyEmailThemeMeta[] = [
   },
   {
     key: 'archive_scarcity',
-    label: 'Low-Stock & Archive Scarcity Alert',
-    eyebrow: 'BELVARAW ARCHIVE WATCH · LIMITED UNITS REMAINING',
-    headline: 'Final Sizes Across Signature Belvaraw Clothes, Bags & Footwear',
+    label: 'Low-Stock & Popular Sizes Alert',
+    eyebrow: 'BELVARAW STOCK UPDATE · SELLING FAST',
+    headline: 'Last Few Sizes Left Across Popular Clothes, Bags & Shoes',
     introParagraph:
-      'Our live inventory ledger shows several signature silhouettes entering their final unit counts across sizes S through 3XL. Review the live unit breakdowns below and secure your piece before the archive closes.',
-    editorialNoteTitle: 'Verified Live Stock Transparency',
+      'Several popular Belvaraw Raw Fashion Hub items are running low in sizes S through 3XL. Check the live stock numbers below and order your size while it is still available.',
+    editorialNoteTitle: 'Real-Time Store Stock',
     editorialNoteBodyTemplate:
-      'Every stock count shown in this dispatch reflects our real-time studio inventory at {{STUDIO_LOCATION}}. Orders placed today qualify for priority dispatch tracking and direct concierge support via {{STUDIO_EMAIL}}.',
-    ctaLabel: 'Claim Remaining Archive Pieces',
+      'Every stock count shown in this email matches our live store inventory at {{STUDIO_LOCATION}}. Orders ship with full tracking and customer support via {{STUDIO_EMAIL}}.',
+    ctaLabel: 'Shop Popular Items Before They Sell Out',
     heroImageUrl: CURATED_EMAIL_FASHION_IMAGES.monochromeStudio,
-    heroImageAlt: 'Belvaraw Raw Fashion Hub limited archive luxury fashion editorial portrait',
+    heroImageAlt: 'Belvaraw Raw Fashion Hub popular clothing and accessories',
     lookbookStripUrls: [
       CURATED_EMAIL_FASHION_IMAGES.denimDetail,
       CURATED_EMAIL_FASHION_IMAGES.luxuryBag,
@@ -343,17 +344,17 @@ export const DAILY_EMAIL_THEMES: DailyEmailThemeMeta[] = [
   },
   {
     key: 'lookbook_pairing',
-    label: 'Curated Lookbook — Head-to-Toe Styling Guide',
-    eyebrow: 'BELVARAW STYLING EDIT · CLOTHES + BAGS + SHOES',
-    headline: 'Head-to-Toe Proportions: Pairing Belvaraw Apparel, Bags & Shoes',
+    label: 'Complete Outfit Ideas — Clothes, Bags & Shoes',
+    eyebrow: 'BELVARAW STYLE GUIDE · EASY OUTFIT PAIRINGS',
+    headline: 'Easy Everyday Outfits: Matching Jackets, Knitwear, Bags & Shoes',
     introParagraph:
-      'From double-flapped vintage indigo denim and heavyweight tracksuits to structured leather totes and sculpted combat boots, today’s styling guide maps effortless head-to-toe uniforms from our current collection.',
-    editorialNoteTitle: 'Studio Proportion & Fit Notes',
+      'From washed denim jackets and soft fleece tracksuits to structured leather totes and clean sneakers, here are simple, reliable outfits you can wear anywhere.',
+    editorialNoteTitle: 'Simple Fit & Sizing Advice',
     editorialNoteBodyTemplate:
-      'Our boxy tees and structured outerwear are graded with dropped shoulders and clean drape so they pair seamlessly with Belvaraw totes, studio runners, and tailored denim. Visit or message our studio at {{STUDIO_LOCATION}} for private styling.',
-    ctaLabel: 'Shop Complete Styled Looks',
+      'Our hoodies, tops, and jackets are cut for a comfortable relaxed fit that layers easily over everyday basics. Reach our team at {{STUDIO_LOCATION}} anytime for sizing help.',
+    ctaLabel: 'Shop Complete Outfits',
     heroImageUrl: CURATED_EMAIL_FASHION_IMAGES.editorialLookbook,
-    heroImageAlt: 'Belvaraw Raw Fashion Hub styled streetwear lookbook editorial',
+    heroImageAlt: 'Belvaraw Raw Fashion Hub outfit ideas',
     lookbookStripUrls: [
       CURATED_EMAIL_FASHION_IMAGES.hoodieStreet,
       CURATED_EMAIL_FASHION_IMAGES.leatherTote,
@@ -361,17 +362,17 @@ export const DAILY_EMAIL_THEMES: DailyEmailThemeMeta[] = [
   },
   {
     key: 'vip_best_sellers',
-    label: 'Collector Favorites & Most Requested',
-    eyebrow: 'BELVARAW COLLECTOR LEDGER · MOST REQUESTED PIECES',
-    headline: 'The Belvaraw Clothes, Bags & Shoes Clients Order Worldwide',
+    label: 'Customer Favorites & Best Sellers',
+    eyebrow: 'BELVARAW BEST SELLERS · CUSTOMER FAVORITES',
+    headline: 'The Clothes, Bags & Shoes Customers Order Most Worldwide',
     introParagraph:
-      'Collectors worldwide keep returning to a tight core of Belvaraw Raw Fashion Hub essentials. Inspect today’s most-ordered pieces across ready-to-wear, bags, and shoes—complete with product imagery, SKUs, and live stock.',
-    editorialNoteTitle: 'Hand-Inspected & Shipped Worldwide',
+      'Shoppers keep coming back for these dependable Belvaraw Raw Fashion Hub favorites. Browse today’s most-ordered items with clear photos, prices, and live stock.',
+    editorialNoteTitle: 'Checked by Hand & Shipped Worldwide',
     editorialNoteBodyTemplate:
-      'Each parcel leaves our {{STUDIO_LOCATION}} flagship inspected by hand, sealed in branded protective Belvaraw packaging, and backed by live courier tracking from dispatch to doorstep. Need assistance? Reach us at {{STUDIO_PHONE}}.',
-    ctaLabel: 'Shop Most Requested Editions',
+      'Every order leaves our {{STUDIO_LOCATION}} store checked by hand, neatly packed, and sent with live courier tracking straight to your door. Need help? Call us at {{STUDIO_PHONE}}.',
+    ctaLabel: 'Shop Best Sellers',
     heroImageUrl: CURATED_EMAIL_FASHION_IMAGES.luxuryAtelier,
-    heroImageAlt: 'Belvaraw Raw Fashion Hub collector favorites showcase',
+    heroImageAlt: 'Belvaraw Raw Fashion Hub customer favorites',
     lookbookStripUrls: [
       CURATED_EMAIL_FASHION_IMAGES.heavyTee,
       CURATED_EMAIL_FASHION_IMAGES.studioSneaker,
@@ -379,17 +380,17 @@ export const DAILY_EMAIL_THEMES: DailyEmailThemeMeta[] = [
   },
   {
     key: 'weekend_uniform',
-    label: 'Off-Duty Weekend Uniform Edit',
-    eyebrow: 'BELVARAW WEEKEND ROTATION · EFFORTLESS LUXURY',
-    headline: 'Refined Off-Duty Clothes, Weekender Bags & Everyday Runners',
+    label: 'Relaxed Weekend Wear & Travel Essentials',
+    eyebrow: 'BELVARAW WEEKEND PICKS · COMFORTABLE STYLE',
+    headline: 'Comfortable Weekend Clothes, Travel Duffles & Everyday Sneakers',
     introParagraph:
-      'Transition seamlessly from studio mornings to weekend flights with heavyweight jersey tops, pebbled leather weekender duffles, minimalist sneakers, and statement outerwear built to hold its shape all day.',
-    editorialNoteTitle: 'Garment, Leather & Footwear Care',
+      'Pack light and stay comfortable with heavyweight cotton hoodies, roomy leather travel duffles, clean low-top sneakers, and versatile jackets built for daily wear.',
+    editorialNoteTitle: 'Easy Care Tips for Longer Wear',
     editorialNoteBodyTemplate:
-      'Cold gentle wash heavyweight cotton prints inside out, condition full-grain leather bags periodically, and store boots with structured inserts to preserve crisp Belvaraw architecture season after season. Questions? Contact {{STUDIO_EMAIL}}.',
-    ctaLabel: 'Build Your Weekend Rotation',
+      'Wash cotton hoodies cold inside out, wipe leather bags with a soft cloth, and store boots in a cool dry place to keep them looking fresh. Questions? Email {{STUDIO_EMAIL}}.',
+    ctaLabel: 'Shop Weekend Essentials',
     heroImageUrl: CURATED_EMAIL_FASHION_IMAGES.streetwearRack,
-    heroImageAlt: 'Belvaraw Raw Fashion Hub off-duty luxury wardrobe essentials',
+    heroImageAlt: 'Belvaraw Raw Fashion Hub weekend clothing and travel bags',
     lookbookStripUrls: [
       CURATED_EMAIL_FASHION_IMAGES.luxuryBag,
       CURATED_EMAIL_FASHION_IMAGES.denimDetail,
@@ -397,17 +398,17 @@ export const DAILY_EMAIL_THEMES: DailyEmailThemeMeta[] = [
   },
   {
     key: 'fabric_craftsmanship',
-    label: 'Textile, Leather & Craftsmanship Deep Dive',
-    eyebrow: 'BELVARAW ATELIER JOURNAL · MATERIALS & HARDWARE',
-    headline: 'Inside the Materials: Embossed Leather, Raw Denim, Calfskin & Heavy Jersey',
+    label: 'Quality Fabrics & Leather Details',
+    eyebrow: 'BELVARAW QUALITY GUIDE · MATERIALS & FINISH',
+    headline: 'Quality Materials Built to Last: Leather, Heavy Cotton, Wool & Denim',
     introParagraph:
-      'True luxury fashion starts with material density and construction precision. Today we spotlight five Belvaraw studio editions across apparel, leather bags, and footwear showcasing our signature textiles and hardware.',
-    editorialNoteTitle: 'Authenticity & Belvaraw Studio Guarantee',
+      'Good clothing starts with dependable fabrics and careful stitching. Today we highlight five Belvaraw Raw Fashion Hub items across apparel, leather bags, and shoes.',
+    editorialNoteTitle: 'Our Store Quality Promise',
     editorialNoteBodyTemplate:
-      'Every Belvaraw Raw Fashion Hub garment, bag, and pair of shoes carries an internal SKU mark and woven studio seal verifying authentic small-batch production directly from our flagship atelier at {{STUDIO_LOCATION}}.',
-    ctaLabel: 'Inspect Studio Craftsmanship',
+      'Every Belvaraw Raw Fashion Hub garment, bag, and pair of shoes is checked for finish and durability before dispatch from {{STUDIO_LOCATION}}, backed by our 14-day return policy.',
+    ctaLabel: 'Browse Featured Products',
     heroImageUrl: CURATED_EMAIL_FASHION_IMAGES.curatedWardrobe,
-    heroImageAlt: 'Belvaraw Raw Fashion Hub textiles, leather goods, and tailoring detail',
+    heroImageAlt: 'Belvaraw Raw Fashion Hub quality fabrics and leather goods',
     lookbookStripUrls: [
       CURATED_EMAIL_FASHION_IMAGES.leatherJacket,
       CURATED_EMAIL_FASHION_IMAGES.leatherTote,
@@ -415,17 +416,17 @@ export const DAILY_EMAIL_THEMES: DailyEmailThemeMeta[] = [
   },
   {
     key: 'seasonal_spotlight',
-    label: 'All-World Seasonal Spotlight — Men, Women, Bags & Shoes',
-    eyebrow: 'BELVARAW SEASONAL CURATION · EVERY DEPARTMENT',
-    headline: 'Fresh Highlights Across Clothes, Luxury Bags, Shoes & Accessories',
+    label: 'Store Highlights — Men, Women, Bags & Shoes',
+    eyebrow: 'BELVARAW STORE HIGHLIGHTS · EVERY DEPARTMENT',
+    headline: 'Fresh Picks Across Men’s & Women’s Wear, Bags, Shoes & Accessories',
     introParagraph:
-      'Explore a curated cross-department selection spanning menswear outerwear, women’s silhouettes, crocodile-embossed leather totes, sculpted combat boots, and signature headwear designed to anchor any wardrobe.',
-    editorialNoteTitle: 'Multi-Currency Shopping & Direct Client Care',
+      'Browse a hand-picked selection from across the store—including outerwear, women’s tailoring, genuine leather bags, comfortable boots, and everyday accessories.',
+    editorialNoteTitle: 'Shop in Your Local Currency',
     editorialNoteBodyTemplate:
-      'Shop seamlessly in Nigerian Naira (NGN), US Dollars (USD), or British Pounds (GBP) with transparent pricing and dedicated concierge support from {{STUDIO_LOCATION}} via {{STUDIO_EMAIL}} and {{STUDIO_PHONE}}.',
-    ctaLabel: 'Browse All Belvaraw Departments',
+      'Pay easily in Nigerian Naira (NGN), US Dollars (USD), or British Pounds (GBP) with clear pricing and helpful customer support from {{STUDIO_LOCATION}} via {{STUDIO_EMAIL}} and {{STUDIO_PHONE}}.',
+    ctaLabel: 'Shop All Departments',
     heroImageUrl: CURATED_EMAIL_FASHION_IMAGES.editorialLookbook,
-    heroImageAlt: 'Belvaraw Raw Fashion Hub all-department luxury seasonal fashion edit',
+    heroImageAlt: 'Belvaraw Raw Fashion Hub seasonal store highlights',
     lookbookStripUrls: [
       CURATED_EMAIL_FASHION_IMAGES.womenSilhouette,
       CURATED_EMAIL_FASHION_IMAGES.studioSneaker,
@@ -562,12 +563,15 @@ export function resolveProductEmailImage(
   return fallbackCycle[index % fallbackCycle.length];
 }
 
+export const EMAIL_PRODUCT_SET_SIZE = 5;
+
 export interface ComposeDailyEmailInput {
   products: Product[];
   storeSettings: StoreSettings;
   dateKey?: string;
   themeKey?: DailyEmailThemeKey;
   editionNumber?: number;
+  productSetIndex?: number;
   featuredProductIdsOverride?: string[];
   subjectOverride?: string;
   storeBaseUrl?: string;
@@ -579,6 +583,10 @@ export interface ComposeDailyEmailInput {
 export interface ComposedDailyEmailResult {
   campaignDate: string;
   editionNumber: number;
+  productSetNumber: number;
+  totalProductSets: number;
+  websiteUrl: string;
+  contactEmail: string;
   themeKey: DailyEmailThemeKey;
   themeLabel: string;
   currency: StoreCurrency;
@@ -606,87 +614,138 @@ function resolveAbsoluteStoreImage(raw: string | undefined, baseUrl: string): st
   return null;
 }
 
+function orderCatalogForRotatingSets(
+  products: Product[],
+  setSize = EMAIL_PRODUCT_SET_SIZE
+): Product[] {
+  const safeSize = Math.max(1, Math.floor(setSize));
+  const totalSets = Math.max(1, Math.ceil(products.length / safeSize));
+  const withPhotos = products.filter(hasOwnStoreProductImage);
+  const withoutPhotos = products.filter((p) => !hasOwnStoreProductImage(p));
+
+  const buckets: Product[][] = Array.from({ length: totalSets }, () => []);
+
+  // Round-robin real-photo products across every 5-product set so each view leads with genuine store imagery
+  let bucketCursor = 0;
+  for (const product of withPhotos) {
+    let placed = false;
+    for (let attempt = 0; attempt < totalSets; attempt += 1) {
+      const idx = (bucketCursor + attempt) % totalSets;
+      if (buckets[idx].length < safeSize) {
+        buckets[idx].push(product);
+        bucketCursor = (idx + 1) % totalSets;
+        placed = true;
+        break;
+      }
+    }
+    if (!placed) {
+      buckets[totalSets - 1].push(product);
+    }
+  }
+
+  // Fill remaining slots in each bucket up to setSize from the rest of the catalog
+  let withoutIdx = 0;
+  for (let b = 0; b < totalSets && withoutIdx < withoutPhotos.length; b += 1) {
+    while (buckets[b].length < safeSize && withoutIdx < withoutPhotos.length) {
+      buckets[b].push(withoutPhotos[withoutIdx]);
+      withoutIdx += 1;
+    }
+  }
+  while (withoutIdx < withoutPhotos.length) {
+    buckets[totalSets - 1].push(withoutPhotos[withoutIdx]);
+    withoutIdx += 1;
+  }
+
+  return buckets.flat();
+}
+
+export function getProductSetCount(
+  products: Product[],
+  setSize = EMAIL_PRODUCT_SET_SIZE
+): number {
+  const safeSize = Math.max(1, Math.floor(setSize));
+  return Math.max(1, Math.ceil(products.length / safeSize));
+}
+
+/**
+ * Splits the store catalog into rotating views of 5 products each ("Set 1 of N", "Set 2 of N", ...).
+ * Consecutive set indices yield non-overlapping groups of 5 products so every email rotates
+ * through the full catalog cleanly.
+ */
+export function selectRotatingProductSet(
+  products: Product[],
+  setIndex: number,
+  setSize = EMAIL_PRODUCT_SET_SIZE,
+  _themeKey?: DailyEmailThemeKey
+): {
+  products: Product[];
+  setIndex: number;
+  setNumber: number;
+  totalSets: number;
+} {
+  const safeSize = Math.max(1, Math.floor(setSize));
+  if (products.length === 0) {
+    return { products: [], setIndex: 0, setNumber: 1, totalSets: 1 };
+  }
+  const ordered = orderCatalogForRotatingSets(products, safeSize);
+  const totalSets = getProductSetCount(ordered, safeSize);
+  const normalizedIdx = ((Math.floor(setIndex) % totalSets) + totalSets) % totalSets;
+  const count = Math.min(safeSize, ordered.length);
+  const start = (((Math.floor(setIndex) * safeSize) % ordered.length) + ordered.length) % ordered.length;
+  const slice: Product[] = [];
+  for (let i = 0; i < count; i += 1) {
+    slice.push(ordered[(start + i) % ordered.length]);
+  }
+
+  return {
+    products: slice,
+    setIndex: normalizedIdx,
+    setNumber: normalizedIdx + 1,
+    totalSets,
+  };
+}
+
 function selectFeaturedProducts(
   products: Product[],
   themeKey: DailyEmailThemeKey,
-  seed: number,
+  productSetIndex: number,
   overrideIds?: string[]
-): Product[] {
-  if (products.length === 0) return [];
+): {
+  products: Product[];
+  setNumber: number;
+  totalSets: number;
+} {
+  const totalSets = getProductSetCount(products, EMAIL_PRODUCT_SET_SIZE);
+  const normalizedSetNumber =
+    (((Math.floor(productSetIndex) % totalSets) + totalSets) % totalSets) + 1;
+
+  if (products.length === 0) {
+    return { products: [], setNumber: 1, totalSets: 1 };
+  }
   if (overrideIds && overrideIds.length > 0) {
     const matched = overrideIds
       .map((id) => products.find((p) => p.id === id))
       .filter((p): p is Product => Boolean(p));
-    if (matched.length > 0) return matched;
+    if (matched.length > 0) {
+      return {
+        products: matched.slice(0, EMAIL_PRODUCT_SET_SIZE),
+        setNumber: normalizedSetNumber,
+        totalSets,
+      };
+    }
   }
 
-  // Always prioritize real store products that have actual store photos first,
-  // mixing in at most 1–2 complementary catalog pieces so store product photography dominates.
-  const withPhotos = products.filter(hasOwnStoreProductImage);
-  const withoutPhotos = products.filter((p) => !hasOwnStoreProductImage(p));
-
-  const rotateList = (arr: Product[], offset: number) =>
-    arr.length > 1 ? [...arr.slice(offset % arr.length), ...arr.slice(0, offset % arr.length)] : [...arr];
-
-  const rotatedPhotos = rotateList(withPhotos, seed);
-  const rotatedFallback = rotateList(withoutPhotos, seed + 1);
-  const prioritizedPool = [...rotatedPhotos, ...rotatedFallback];
-
-  if (themeKey === 'bags_leather_edit') {
-    const bagsFirst = [
-      ...prioritizedPool.filter((p) => p.category.toLowerCase().includes('bag')),
-      ...prioritizedPool.filter((p) => !p.category.toLowerCase().includes('bag')),
-    ];
-    return bagsFirst.slice(0, 5);
-  }
-
-  if (themeKey === 'footwear_runway') {
-    const shoesFirst = [
-      ...prioritizedPool.filter((p) => p.category.toLowerCase().includes('shoe')),
-      ...prioritizedPool.filter((p) => !p.category.toLowerCase().includes('shoe')),
-    ];
-    return shoesFirst.slice(0, 5);
-  }
-
-  if (themeKey === 'archive_scarcity') {
-    const sorted = [...prioritizedPool].sort((a, b) => {
-      const imgBoost = Number(hasOwnStoreProductImage(b)) - Number(hasOwnStoreProductImage(a));
-      if (imgBoost !== 0) return imgBoost;
-      const stockA = calculateProductTotalStock(a.sizeStock);
-      const stockB = calculateProductTotalStock(b.sizeStock);
-      const rankA = stockA === 0 ? 9999 : stockA;
-      const rankB = stockB === 0 ? 9999 : stockB;
-      return rankA - rankB;
-    });
-    return sorted.slice(0, 5);
-  }
-
-  if (themeKey === 'vip_best_sellers') {
-    const sorted = [...prioritizedPool].sort((a, b) => {
-      const imgBoost = Number(hasOwnStoreProductImage(b)) - Number(hasOwnStoreProductImage(a));
-      if (imgBoost !== 0) return imgBoost;
-      return b.unitsSold - a.unitsSold;
-    });
-    return sorted.slice(0, 5);
-  }
-
-  // Balanced daily edit: mostly real store product photos (clothes + bag + shoe) + 1 accent item
-  const picked: Product[] = [];
-  const addUnique = (p: Product | undefined) => {
-    if (p && !picked.some((x) => x.id === p.id)) picked.push(p);
+  const rotated = selectRotatingProductSet(
+    products,
+    productSetIndex,
+    EMAIL_PRODUCT_SET_SIZE,
+    themeKey
+  );
+  return {
+    products: rotated.products,
+    setNumber: rotated.setNumber,
+    totalSets: rotated.totalSets,
   };
-  addUnique(rotatedPhotos.find((p) => p.category === 'Bags'));
-  addUnique(rotatedPhotos.find((p) => p.category === 'Shoes'));
-  addUnique(rotatedPhotos.find((p) => p.category === 'Outerwear' || p.category === 'Tops'));
-  for (const item of rotatedPhotos) {
-    if (picked.length >= 4) break;
-    addUnique(item);
-  }
-  for (const item of prioritizedPool) {
-    if (picked.length >= 5) break;
-    addUnique(item);
-  }
-  return picked.slice(0, 5);
 }
 
 export function composeDailyBrandedEmail(
@@ -698,18 +757,29 @@ export function composeDailyBrandedEmail(
   const themeKey = input.themeKey || pickDailyThemeKey(campaignDate, undefined, salt);
   const theme =
     DAILY_EMAIL_THEMES.find((t) => t.key === themeKey) ?? DAILY_EMAIL_THEMES[0];
-  const baseUrl = (input.storeBaseUrl || 'https://belvaraw.com').replace(/\/$/, '');
+  const baseUrl = resolveLiveWebsiteUrl({
+    explicitWebsiteUrl: input.storeSettings.contact.websiteUrl,
+    runtimeOrigin: input.storeBaseUrl,
+  });
   const seed = hashSeed(`${campaignDate}:${themeKey}:${editionNumber}:${salt}`);
-  const featured = selectFeaturedProducts(
+  const defaultSetIndex =
+    input.productSetIndex !== undefined
+      ? input.productSetIndex
+      : hashSeed(`product-set:${campaignDate}:${salt}`) + Math.max(0, editionNumber - 1);
+  const featuredSelection = selectFeaturedProducts(
     input.products,
     themeKey,
-    seed,
+    defaultSetIndex,
     input.featuredProductIdsOverride
   );
+  const featured = featuredSelection.products;
+  const productSetNumber = featuredSelection.setNumber;
+  const totalProductSets = featuredSelection.totalSets;
   const currency: StoreCurrency = input.currencyOverride ?? input.storeSettings.currency;
   const currencyMeta = getCurrencyDisplayMeta(currency);
   const rates = input.storeSettings.exchangeRates;
   const contact = input.storeSettings.contact;
+  const contactEmail = contact.email?.trim() || 'rawmarket360@gmail.com';
   const currencyFooterNote = input.currencyNote?.trim()
     ? `Prices shown in ${currencyMeta.name} (${currencyMeta.code} ${currencyMeta.symbol}) — ${input.currencyNote.trim()}.`
     : `Prices shown in ${currencyMeta.name} (${currencyMeta.code} ${currencyMeta.symbol}) based on your location & shopping preference.`;
@@ -860,7 +930,7 @@ export function composeDailyBrandedEmail(
         <section class="bf-section" style="width:100%;box-sizing:border-box;background:${design.surfaceBg};border-bottom:1px solid ${design.borderColor};padding:28px clamp(16px,4vw,48px);">
           <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:8px;margin-bottom:18px;">
             <p style="margin:0;font-size:11px;font-weight:700;letter-spacing:0.18em;text-transform:uppercase;color:${design.accentColor};">
-              Featured Belvaraw Product Gallery &middot; ${resolvedProducts.length} Store Pieces
+              Featured Belvaraw Product Gallery &middot; Set ${productSetNumber} of ${totalProductSets} (${resolvedProducts.length} Store Pieces)
             </p>
             <a href="${escapeHtml(`${baseUrl}/catalog`)}" style="font-size:12px;font-weight:700;color:#0A0A0A;text-decoration:underline;">
               View Full Catalog &rarr;
@@ -1096,7 +1166,7 @@ export function composeDailyBrandedEmail(
     </section>`;
 
   const htmlBody = `<!doctype html>
-<html lang="en" data-belvaraw-fullscreen="true" data-belvaraw-design="${escapeHtml(design.key)}" data-belvaraw-date="${escapeHtml(campaignDate)}" data-belvaraw-currency="${escapeHtml(currency)}">
+<html lang="en" data-belvaraw-fullscreen="true" data-belvaraw-design="${escapeHtml(design.key)}" data-belvaraw-date="${escapeHtml(campaignDate)}" data-belvaraw-currency="${escapeHtml(currency)}" data-belvaraw-product-set="${productSetNumber}/${totalProductSets}">
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1" />
@@ -1169,10 +1239,10 @@ export function composeDailyBrandedEmail(
     <section style="width:100%;background:${design.surfaceBg};">
       <div style="padding:30px clamp(16px,4vw,48px) 22px;border-bottom:1px solid ${design.borderColor};background:${design.subtleBg};">
         <p style="margin:0 0 6px;font-size:11px;font-weight:700;letter-spacing:0.18em;text-transform:uppercase;color:${design.accentColor};">
-          Today’s Belvaraw Store Product Edit (${featured.length} Editions) &middot; ${escapeHtml(design.label)}
+          Today’s Featured Belvaraw Products (${featured.length} Items) &middot; ${escapeHtml(design.label)}
         </p>
         <h2 style="margin:0;font-family:${design.headingFont};font-size:clamp(20px,2.4vw,28px);font-weight:700;color:#0A0A0A;">
-          Clothes, Bags, Shoes &amp; Vital Specs — Live Stock &amp; Direct Links
+          Clothes, Bags &amp; Shoes — Live Stock &amp; Direct Links
         </h2>
       </div>
       ${productCardsHtml}
@@ -1239,7 +1309,7 @@ export function composeDailyBrandedEmail(
     <section style="width:100%;padding:36px clamp(16px,4vw,48px);background:${design.surfaceBg};border-bottom:1px solid ${design.borderColor};">
       <div style="background:${design.noteBg};border:1px solid ${design.noteBorder};padding:clamp(22px,3vw,34px);margin-bottom:24px;">
         <p style="margin:0 0 8px;font-size:11px;font-weight:700;letter-spacing:0.16em;text-transform:uppercase;color:${design.accentColor};">
-          Studio Note &middot; Belvaraw Raw Fashion Hub Atelier &middot; ${escapeHtml(design.label)}
+          Store Note &middot; Belvaraw Raw Fashion Hub &middot; ${escapeHtml(design.label)}
         </p>
         <h3 style="margin:0 0 10px;font-family:${design.headingFont};font-size:20px;font-weight:700;color:#0A0A0A;">
           ${escapeHtml(theme.editorialNoteTitle)}
@@ -1269,10 +1339,13 @@ export function composeDailyBrandedEmail(
         ${serviceLinksHtml}
       </p>
       <p style="margin:0 0 6px;color:${design.footerText};opacity:0.9;">
+        <strong style="color:#FFFFFF;">Official Website:</strong> <a href="${escapeHtml(baseUrl)}" style="color:${design.mastheadMuted};text-decoration:underline;">${escapeHtml(baseUrl)}</a>
+      </p>
+      <p style="margin:0 0 6px;color:${design.footerText};opacity:0.9;">
         <strong style="color:#FFFFFF;">Flagship Studio Address:</strong> ${escapeHtml(contact.studioAddress)}, ${escapeHtml(contact.cityCountry)}
       </p>
       <p style="margin:0 0 6px;color:${design.footerText};opacity:0.9;">
-        <strong style="color:#FFFFFF;">Client Concierge:</strong> ${escapeHtml(contact.email)} &middot; Phone: ${escapeHtml(contact.phone)} &middot; WhatsApp: ${escapeHtml(contact.whatsapp)}
+        <strong style="color:#FFFFFF;">Contact Us Email:</strong> <a href="mailto:${escapeHtml(contactEmail)}" style="color:${design.mastheadMuted};text-decoration:underline;">${escapeHtml(contactEmail)}</a> &middot; Phone: ${escapeHtml(contact.phone)} &middot; WhatsApp: ${escapeHtml(contact.whatsapp)}
       </p>
       <p style="margin:0 0 6px;color:${design.footerText};opacity:0.9;">
         <strong style="color:#FFFFFF;">Studio Hours:</strong> ${escapeHtml(contact.businessHours)}
@@ -1335,8 +1408,10 @@ export function composeDailyBrandedEmail(
     `------------------------------------------------------------`,
     ...links.map((l) => `- ${l.label}: ${l.url}`),
     ``,
+    `Official Website: ${baseUrl}`,
+    `Product Set View: Set ${productSetNumber} of ${totalProductSets} (${featured.length} products)`,
     `Flagship Studio Address: ${contact.studioAddress}, ${contact.cityCountry}`,
-    `Client Care Email: ${contact.email}`,
+    `Contact Us Email: ${contactEmail}`,
     `Phone: ${contact.phone} | WhatsApp: ${contact.whatsapp}`,
     `Studio Hours: ${contact.businessHours}`,
     `${contact.shippingOrigin}`,
@@ -1345,6 +1420,10 @@ export function composeDailyBrandedEmail(
   return {
     campaignDate,
     editionNumber,
+    productSetNumber,
+    totalProductSets,
+    websiteUrl: baseUrl,
+    contactEmail,
     themeKey,
     themeLabel: theme.label,
     currency,
@@ -1424,7 +1503,8 @@ export function composeLocalizedCampaignBatches(params: {
 }
 
 /**
- * Generates 3 distinct branded emails for the given day, ready to be sent 1 after the other to Admin.
+ * Generates 3 distinct branded emails for the given day, each featuring a fresh rotating
+ * set of 5 products (Set N, Set N+1, Set N+2), ready to be sent 1 after the other to Admin.
  */
 export function composeThreeDailyBrandedEmails(input: {
   products: Product[];
@@ -1432,10 +1512,15 @@ export function composeThreeDailyBrandedEmails(input: {
   dateKey?: string;
   storeBaseUrl?: string;
   salt?: number;
+  startProductSetIndex?: number;
 }): [ComposedDailyEmailResult, ComposedDailyEmailResult, ComposedDailyEmailResult] {
   const dateKey = input.dateKey || getTodayDateKey();
   const salt = input.salt ?? 0;
   const themes = pickThreeDailyThemeKeys(dateKey, salt);
+  const baseSetIndex =
+    input.startProductSetIndex !== undefined
+      ? input.startProductSetIndex
+      : hashSeed(`daily-set-rotation:${dateKey}:${salt}`);
 
   const first = composeDailyBrandedEmail({
     products: input.products,
@@ -1443,6 +1528,7 @@ export function composeThreeDailyBrandedEmails(input: {
     dateKey,
     themeKey: themes[0],
     editionNumber: 1,
+    productSetIndex: baseSetIndex,
     storeBaseUrl: input.storeBaseUrl,
     salt: salt + 11,
   });
@@ -1453,6 +1539,7 @@ export function composeThreeDailyBrandedEmails(input: {
     dateKey,
     themeKey: themes[1],
     editionNumber: 2,
+    productSetIndex: baseSetIndex + 1,
     storeBaseUrl: input.storeBaseUrl,
     salt: salt + 29,
   });
@@ -1463,6 +1550,7 @@ export function composeThreeDailyBrandedEmails(input: {
     dateKey,
     themeKey: themes[2],
     editionNumber: 3,
+    productSetIndex: baseSetIndex + 2,
     storeBaseUrl: input.storeBaseUrl,
     salt: salt + 53,
   });
@@ -1471,8 +1559,8 @@ export function composeThreeDailyBrandedEmails(input: {
 }
 
 /**
- * Re-renders all pending/unauthorized email campaigns when Admin updates store address, phone, or email
- * so every pending email automatically reflects the new contact details everywhere.
+ * Re-renders all pending/unauthorized email campaigns when Admin updates store address, phone,
+ * Contact Us email, or Website URL so every pending email automatically reflects the new details everywhere.
  */
 export function refreshCampaignsWithStoreSettings(
   campaigns: DailyEmailCampaign[],
@@ -1488,12 +1576,15 @@ export function refreshCampaignsWithStoreSettings(
       dateKey: cmp.campaignDate,
       themeKey: cmp.themeKey,
       editionNumber: cmp.editionNumber ?? 1,
+      productSetIndex: cmp.productSetNumber ? cmp.productSetNumber - 1 : undefined,
       featuredProductIdsOverride: cmp.featuredProductIds,
       subjectOverride: cmp.subject,
       storeBaseUrl,
     });
     return {
       ...cmp,
+      productSetNumber: rebuilt.productSetNumber,
+      totalProductSets: rebuilt.totalProductSets,
       links: rebuilt.links,
       linkCount: rebuilt.linkCount,
       htmlBody: rebuilt.htmlBody,

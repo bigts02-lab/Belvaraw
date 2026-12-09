@@ -96,18 +96,34 @@ export function CatalogPage({
         </div>
 
         <p className="text-xs text-[#525252] tabular-nums">
-          Showing {filtered.length} of {products.length} editions
+          Showing {filtered.length} of {products.length} products
         </p>
       </div>
 
       {/* 4-Column Studio Grid */}
-      {filtered.length === 0 ? (
+      {products.length === 0 ? (
+        <div className="py-24 px-6 text-center border border-[#EFEFEF] bg-[#FAFAFA]">
+          <p className="text-xs tracking-[0.18em] uppercase text-[#737373] mb-2">
+            New Products Coming Soon
+          </p>
+          <p className="text-sm text-[#525252] max-w-md mx-auto mb-6 leading-relaxed">
+            Our catalog has been cleared and is ready for new products. Fresh styles will appear here as soon as they are added.
+          </p>
+          <button
+            type="button"
+            onClick={onOpenMenu}
+            className="px-6 py-3 border border-[#111111] text-[#111111] text-xs tracking-[0.16em] uppercase hover:bg-[#111111] hover:text-white transition-colors cursor-pointer"
+          >
+            Open Store Menu
+          </button>
+        </div>
+      ) : filtered.length === 0 ? (
         <div className="py-24 text-center border border-[#EFEFEF]">
           <p className="text-xs tracking-[0.16em] uppercase text-[#737373] mb-2">
-            No Matching Editions
+            No Products Found
           </p>
           <p className="text-sm text-[#525252] mb-6">
-            Adjust your filters in the Store Menu or reset to browse all editions.
+            Adjust your filters in the Store Menu or reset to browse all products.
           </p>
           <div className="flex flex-wrap items-center justify-center gap-3">
             <button
@@ -129,25 +145,30 @@ export function CatalogPage({
       ) : (
         <>
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-x-6 gap-y-12">
-            {filtered.slice(0, visibleCount).map((product) => (
-              <ProductCard
+            {filtered.slice(0, visibleCount).map((product, idx) => (
+              <div
                 key={product.id}
-                product={product}
-                onQuickView={onQuickView}
-                onOpenProduct={onOpenProduct}
-              />
+                className="animate-rfh-fade-up"
+                style={{ animationDelay: `${Math.min(idx % 8, 7) * 50}ms` }}
+              >
+                <ProductCard
+                  product={product}
+                  onQuickView={onQuickView}
+                  onOpenProduct={onOpenProduct}
+                />
+              </div>
             ))}
           </div>
 
           {filtered.length > visibleCount && (
             <div className="mt-14 flex flex-col items-center gap-3">
               <p className="text-xs text-[#737373] tabular-nums">
-                Showing {Math.min(visibleCount, filtered.length)} of {filtered.length} editions
+                Showing {Math.min(visibleCount, filtered.length)} of {filtered.length} products
               </p>
               <button
                 type="button"
                 onClick={() => setVisibleCount((prev) => prev + 8)}
-                className="px-10 py-3.5 border border-[#111111] bg-white text-[#111111] text-xs font-medium tracking-[0.18em] uppercase hover:bg-[#111111] hover:text-white transition-colors cursor-pointer"
+                className="rfh-btn-sheen px-10 py-3.5 border border-[#111111] bg-white text-[#111111] text-xs font-medium tracking-[0.18em] uppercase hover:bg-[#111111] hover:text-white hover:-translate-y-0.5 active:scale-[0.98] transition-all duration-300 cursor-pointer"
               >
                 Load More ({filtered.length - visibleCount} Remaining)
               </button>

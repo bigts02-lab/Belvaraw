@@ -14,7 +14,7 @@ import {
   parseProductsFromJsonText,
   selectCatalogFilesFromTree,
   type GitHubProductCandidate,
-} from './src/utils/githubProductParser';
+} from './src/utils/githubProductParser.ts';
 import {
   DEFAULT_WEBSITE_NOREPLY_CONFIG,
   appendNoReplyNoticeHtml,
@@ -24,19 +24,21 @@ import {
   isResendDomainVerificationError,
   normalizeWebsiteNoReplyConfig,
   parseFromHeaderToNoReplyConfig,
+  resolveLiveWebsiteUrl,
+  sanitizeWebsiteUrl,
   validateNoReplyEmailAddress,
   validateResendApiKeyFormat,
   type WebsiteNoReplyConfig,
-} from './src/utils/mailConfig';
-import { validateProviderApiKeys } from './src/utils/paymentConfig';
+} from './src/utils/mailConfig.ts';
+import { validateProviderApiKeys } from './src/utils/paymentConfig.ts';
 import {
   normalizeNominatimResults,
   normalizePhotonFeatures,
   type AddressSuggestion,
   type NominatimSearchItem,
   type PhotonFeature,
-} from './src/utils/addressAutocomplete';
-import type { PaymentProviderId } from './src/types';
+} from './src/utils/addressAutocomplete.ts';
+import type { PaymentProviderId } from './src/types.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -878,10 +880,50 @@ interface EmailStoreContact {
   phone: string;
   whatsapp: string;
   businessHours: string;
+  websiteUrl: string;
 }
 
-function extractStoreContact(raw: unknown): EmailStoreContact {
+function resolveRequestWebsiteUrl(req?: express.Request): string {
+  if (req) {
+    const originHeader = typeof req.headers.origin === 'string' ? req.headers.origin.trim() : '';
+    const sanitizedOrigin = sanitizeWebsiteUrl(originHeader);
+    if (sanitizedOrigin) return sanitizedOrigin;
+
+    const refererHeader = typeof req.headers.referer === 'string' ? req.headers.referer.trim() : '';
+    if (refererHeader) {
+      try {
+        const refOrigin = sanitizeWebsiteUrl(new URL(refererHeader).origin);
+        if (refOrigin) return refOrigin;
+      } catch {
+        // ignore invalid referer
+      }
+    }
+
+    const fwdHost =
+      typeof req.headers['x-forwarded-host'] === 'string'
+        ? req.headers['x-forwarded-host'].split(',')[0].trim()
+        : req.get('host')?.trim() || '';
+    const fwdProto =
+      typeof req.headers['x-forwarded-proto'] === 'string'
+        ? req.headers['x-forwarded-proto'].split(',')[0].trim()
+        : req.protocol || 'https';
+    if (fwdHost) {
+      const candidate = sanitizeWebsiteUrl(`${fwdProto}://${fwdHost}`);
+      if (candidate) return candidate;
+    }
+  }
+  return resolveLiveWebsiteUrl({
+    envUrl: process.env.APP_URL || process.env.SHARED_APP_URL || process.env.SITE_URL,
+  });
+}
+
+function extractStoreContact(raw: unknown, req?: express.Request): EmailStoreContact {
   const c = raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : {};
+  const websiteUrl = resolveLiveWebsiteUrl({
+    explicitWebsiteUrl: typeof c.websiteUrl === 'string' ? c.websiteUrl : undefined,
+    runtimeOrigin: resolveRequestWebsiteUrl(req),
+    envUrl: process.env.APP_URL || process.env.SHARED_APP_URL || process.env.SITE_URL,
+  });
   return {
     studioAddress:
       typeof c.studioAddress === 'string' && c.studioAddress.trim()
@@ -907,6 +949,7 @@ function extractStoreContact(raw: unknown): EmailStoreContact {
       typeof c.businessHours === 'string' && c.businessHours.trim()
         ? c.businessHours.trim().slice(0, 120)
         : 'Mon – Sat · 9:00 AM – 7:00 PM WAT',
+    websiteUrl,
   };
 }
 
@@ -914,7 +957,8 @@ function buildContactFooterText(contact: EmailStoreContact): string {
   return [
     `--------------------------------------------------`,
     `Belvaraw Raw Fashion Hub · ${contact.studioAddress}, ${contact.cityCountry}`,
-    `Email: ${contact.email} | Phone: ${contact.phone} | WhatsApp: ${contact.whatsapp}`,
+    `Official Website: ${contact.websiteUrl}`,
+    `Contact Us Email: ${contact.email} | Phone: ${contact.phone} | WhatsApp: ${contact.whatsapp}`,
     `Hours: ${contact.businessHours}`,
   ].join('\n');
 }
@@ -922,8 +966,9 @@ function buildContactFooterText(contact: EmailStoreContact): string {
 function buildContactFooterHtml(contact: EmailStoreContact): string {
   return `
     <div style="margin-top:22px;padding-top:16px;border-top:1px solid #E2E8F0;font-size:12px;line-height:1.65;color:#475569;">
+      <p style="margin:0 0 4px;"><strong style="color:#0A0A0A;">Official Website:</strong> <a href="${escapeHtml(contact.websiteUrl)}" style="color:#1D4ED8;text-decoration:underline;font-weight:600;">${escapeHtml(contact.websiteUrl)}</a></p>
+      <p style="margin:0 0 4px;"><strong style="color:#0A0A0A;">Contact Us Email:</strong> <a href="mailto:${escapeHtml(contact.email)}" style="color:#1D4ED8;text-decoration:underline;font-weight:600;">${escapeHtml(contact.email)}</a> &middot; ${escapeHtml(contact.phone)} &middot; WhatsApp ${escapeHtml(contact.whatsapp)}</p>
       <p style="margin:0 0 4px;"><strong style="color:#0A0A0A;">Flagship Studio:</strong> ${escapeHtml(contact.studioAddress)}, ${escapeHtml(contact.cityCountry)}</p>
-      <p style="margin:0 0 4px;"><strong style="color:#0A0A0A;">Contact:</strong> ${escapeHtml(contact.email)} &middot; ${escapeHtml(contact.phone)} &middot; WhatsApp ${escapeHtml(contact.whatsapp)}</p>
       <p style="margin:0;color:#64748B;">${escapeHtml(contact.businessHours)}</p>
     </div>
   `.trim();
@@ -943,7 +988,10 @@ interface LowStockPayload {
   storeContact: EmailStoreContact;
 }
 
-function validateLowStockPayload(body: unknown): { valid: true; data: LowStockPayload } | { valid: false; error: string } {
+function validateLowStockPayload(
+  body: unknown,
+  req?: express.Request
+): { valid: true; data: LowStockPayload } | { valid: false; error: string } {
   if (!body || typeof body !== 'object') {
     return { valid: false, error: 'Invalid request body' };
   }
@@ -1006,7 +1054,7 @@ function validateLowStockPayload(body: unknown): { valid: true; data: LowStockPa
       unitPrice,
       sizeBreakdown,
       triggerSource,
-      storeContact: extractStoreContact(b.storeContact),
+      storeContact: extractStoreContact(b.storeContact, req),
     },
   };
 }
@@ -1206,7 +1254,8 @@ async function startServer() {
       });
     }
 
-    const appBaseUrl = (process.env.APP_URL || `http://localhost:${PORT}`).replace(/\/$/, '');
+    const storeContact = extractStoreContact(body.storeContact, req);
+    const appBaseUrl = storeContact.websiteUrl;
     const nowIso = new Date().toISOString();
     const result = await sendLiveEmail({
       to: recipientEmail,
@@ -1219,6 +1268,8 @@ async function startServer() {
         `Timestamp: ${nowIso}`,
         `Your daily branded emails (clothes, bags, shoes & accessories) and admin alerts are now delivering live via your website no-reply email setup.`,
         `Admin Dashboard: ${appBaseUrl}/admin`,
+        '',
+        buildContactFooterText(storeContact),
       ].join('\n'),
       html: `
         <div style="font-family:Helvetica,Arial,sans-serif;max-width:600px;margin:0 auto;color:#111111;border:1px solid #E4E4E7;background:#FFFFFF;">
@@ -1231,6 +1282,7 @@ async function startServer() {
             <p style="margin:0 0 8px;font-size:12px;color:#475569;">Website Sender: <strong>${escapeHtml(transport.fromAddress)}</strong></p>
             <p style="margin:0 0 16px;font-size:12px;color:#64748B;">Active Provider: <strong>${escapeHtml(transport.providerLabel)}</strong> &middot; Tested at ${escapeHtml(nowIso)}</p>
             <a href="${escapeHtml(appBaseUrl)}/admin/campaigns" style="display:inline-block;background:#111111;color:#FFFFFF;text-decoration:none;padding:10px 18px;font-size:12px;font-weight:700;letter-spacing:0.12em;text-transform:uppercase;">Open Admin Campaigns &rarr;</a>
+            ${buildContactFooterHtml(storeContact)}
           </div>
         </div>
       `.trim(),
@@ -1627,7 +1679,7 @@ async function startServer() {
     const title = typeof body.title === 'string' ? body.title.trim().slice(0, 160) : '';
     const summary = typeof body.summary === 'string' ? body.summary.trim().slice(0, 1200) : '';
     const actor = typeof body.actor === 'string' ? body.actor.trim().slice(0, 120) : 'Storefront';
-    const storeContact = extractStoreContact(body.storeContact);
+    const storeContact = extractStoreContact(body.storeContact, req);
 
     if (!isValidEmail(recipientEmail)) {
       return res.status(400).json({ ok: false, error: 'A valid admin notification email is required.' });
@@ -1729,7 +1781,7 @@ async function startServer() {
     const textBody = typeof body.textBody === 'string' ? body.textBody.slice(0, 60000) : '';
     const campaignId = typeof body.campaignId === 'string' ? body.campaignId.trim().slice(0, 80) : `cmp-${Date.now()}`;
     const editionNumber = Number(body.editionNumber) || 1;
-    const storeContact = extractStoreContact(body.storeContact);
+    const storeContact = extractStoreContact(body.storeContact, req);
 
     if (!isValidEmail(recipientEmail)) {
       return res.status(400).json({ ok: false, error: 'A valid admin notification email is required.' });
@@ -1738,7 +1790,7 @@ async function startServer() {
       return res.status(400).json({ ok: false, error: 'Campaign subject, HTML body, and text body are required.' });
     }
 
-    const appBaseUrl = (process.env.APP_URL || `http://localhost:${PORT}`).replace(/\/$/, '');
+    const appBaseUrl = storeContact.websiteUrl;
     const authorizeUrl = `${appBaseUrl}/admin/campaigns`;
     const adminSubject = `[ACTION REQUIRED — Authorize Daily Email ${editionNumber}/3] ${subject}`;
     const adminBannerHtml = `
@@ -1809,7 +1861,7 @@ async function startServer() {
   app.post('/api/campaigns/send-admin-reminder', async (req, res) => {
     const body = req.body && typeof req.body === 'object' ? (req.body as Record<string, unknown>) : {};
     const recipientEmail = typeof body.recipientEmail === 'string' ? body.recipientEmail.trim() : '';
-    const storeContact = extractStoreContact(body.storeContact);
+    const storeContact = extractStoreContact(body.storeContact, req);
     const reminderNumber = Math.max(1, Number(body.reminderNumber) || 1);
     const rawPending = Array.isArray(body.pendingCampaigns) ? body.pendingCampaigns : [];
     const pendingList = rawPending
@@ -1830,7 +1882,7 @@ async function startServer() {
       return res.status(400).json({ ok: false, error: 'At least one pending email campaign is required.' });
     }
 
-    const appBaseUrl = (process.env.APP_URL || `http://localhost:${PORT}`).replace(/\/$/, '');
+    const appBaseUrl = storeContact.websiteUrl;
     const authorizeUrl = `${appBaseUrl}/admin/campaigns`;
     const subject = `[REMINDER #${reminderNumber} — Authorize ${pendingList.length} Pending Daily Email${pendingList.length === 1 ? '' : 's'}] Belvaraw Raw Fashion Hub`;
 
@@ -1946,7 +1998,7 @@ async function startServer() {
       typeof body.adminRecipientEmail === 'string' && isValidEmail(body.adminRecipientEmail.trim())
         ? body.adminRecipientEmail.trim()
         : ADMIN_EMAIL;
-    const storeContact = extractStoreContact(body.storeContact);
+    const storeContact = extractStoreContact(body.storeContact, req);
 
     if (!senderName || !isValidEmail(senderEmail) || !message) {
       return res.status(400).json({ ok: false, error: 'Name, valid email, and message are required.' });
@@ -2218,7 +2270,7 @@ async function startServer() {
       typeof body.senderName === 'string' && body.senderName.trim()
         ? body.senderName.trim().slice(0, 120)
         : 'Belvaraw Raw Fashion Hub Studio';
-    const storeContact = extractStoreContact(body.storeContact);
+    const storeContact = extractStoreContact(body.storeContact, req);
 
     if (!isValidEmail(toEmail)) {
       return res.status(400).json({ ok: false, error: 'A valid recipient email address is required.' });
@@ -2330,7 +2382,7 @@ async function startServer() {
         quantity: Math.max(1, Number(i.quantity) || 1),
         formattedLineTotal: typeof i.formattedLineTotal === 'string' ? i.formattedLineTotal.slice(0, 40) : '',
       }));
-    const storeContact = extractStoreContact(body.storeContact);
+    const storeContact = extractStoreContact(body.storeContact, req);
 
     if (!isValidEmail(customerEmail) || !orderNumber) {
       return res.status(400).json({ ok: false, error: 'Valid customer email and order number are required.' });
@@ -2456,7 +2508,7 @@ async function startServer() {
         quantity: Math.max(1, Number(i.quantity) || 1),
         formattedPrice: typeof i.formattedPrice === 'string' ? i.formattedPrice.slice(0, 40) : '',
       }));
-    const storeContact = extractStoreContact(body.storeContact);
+    const storeContact = extractStoreContact(body.storeContact, req);
 
     if (!isValidEmail(customerEmail) || items.length === 0) {
       return res.status(400).json({ ok: false, error: 'Valid customer email and at least one cart item are required.' });
@@ -2584,7 +2636,7 @@ async function startServer() {
         formattedSavings: typeof r.formattedSavings === 'string' ? r.formattedSavings.slice(0, 48) : '',
       }))
       .filter((r) => isValidEmail(r.email));
-    const storeContact = extractStoreContact(body.storeContact);
+    const storeContact = extractStoreContact(body.storeContact, req);
 
     if (!productName || discountPercent <= 0 || recipients.length === 0) {
       return res.status(400).json({ ok: false, error: 'Product name, discount percent, and at least one valid recipient are required.' });
@@ -2679,7 +2731,7 @@ async function startServer() {
   });
 
   app.post('/api/alerts/low-stock', async (req, res) => {
-    const validated = validateLowStockPayload(req.body);
+    const validated = validateLowStockPayload(req.body, req);
     if (!validated.valid) {
       return res.status(400).json({ ok: false, error: validated.error });
     }
@@ -3623,7 +3675,7 @@ async function startServer() {
     const mode: 'signin' | 'signup' = body.mode === 'signup' ? 'signup' : 'signin';
     const displayName =
       typeof body.displayName === 'string' ? body.displayName.trim().slice(0, 80) : '';
-    const storeContact = extractStoreContact(body.storeContact);
+    const storeContact = extractStoreContact(body.storeContact, req);
 
     if (!isValidEmail(email)) {
       return res.status(400).json({ ok: false, error: 'Please enter a valid email address.' });

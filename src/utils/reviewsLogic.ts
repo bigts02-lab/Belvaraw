@@ -189,27 +189,27 @@ const STORE_REVIEW_TEMPLATES: Array<{ rating: number; title: string; comment: st
   },
   {
     rating: 5,
-    title: 'Luxury feel without overdoing it',
+    title: 'Clean style and great fabric quality',
     comment:
-      'Love the minimal monochrome aesthetic and heavyweight feel. Already saved my address in my account for the next capsule drop.',
+      'Love the clean style and sturdy fabric. Already saved my address in my account for my next order.',
   },
   {
     rating: 5,
     title: 'Reliable sizing and real-time order updates',
     comment:
-      'Tracked my shipment straight from my profile dashboard. Every detail—from the woven label to the garment bag—feels thoughtfully made.',
+      'Tracked my shipment straight from my profile dashboard. Every detail—from the stitching to the packaging—feels carefully made.',
   },
   {
     rating: 4,
-    title: 'Solid craftsmanship across clothes and bags',
+    title: 'Solid quality across clothes and bags',
     comment:
-      'Picked up both outerwear and a structured leather piece. Packaging was immaculate and the material feels durable enough for years of wear.',
+      'Picked up both a jacket and a leather bag. Packaging was neat and the material feels durable enough for years of wear.',
   },
   {
     rating: 5,
-    title: 'Fast dispatch and standout silhouettes',
+    title: 'Fast delivery and great fit',
     comment:
-      'Received compliments the very first evening I wore my order out. Worth every penny and definitely coming back for more pieces.',
+      'Received compliments the very first evening I wore my order out. Worth every penny and definitely coming back for more.',
   },
 ];
 
@@ -226,7 +226,7 @@ function buildProductReviewTemplates(product?: Product | null): Array<{
       {
         rating: 5,
         title: 'Structured shape holds up all day',
-        comment: `The ${itemName} feels substantial in hand with crisp embossing and sturdy handles. Fits my daily essentials cleanly without losing its silhouette.`,
+        comment: `The ${itemName} feels solid in hand with neat stitching and sturdy handles. Fits my daily essentials cleanly without losing its shape.`,
       },
       {
         rating: 5,
@@ -260,8 +260,8 @@ function buildProductReviewTemplates(product?: Product | null): Array<{
       },
       {
         rating: 4,
-        title: 'Standout silhouette',
-        comment: `Solid grip and great ankle structure on the ${itemName}. Took about a day to break in, now they feel great.`,
+        title: 'Great look and solid build',
+        comment: `Solid grip and great ankle support on the ${itemName}. Took about a day to break in, now they feel great.`,
       },
       {
         rating: 5,
@@ -279,18 +279,18 @@ function buildProductReviewTemplates(product?: Product | null): Array<{
     },
     {
       rating: 5,
-      title: 'Exact fit and crisp detailing',
-      comment: `Ordered my usual size in the ${itemName} and the boxy architectural cut is just right. Washed well with zero loss of shape.`,
+      title: 'Exact fit and clean finish',
+      comment: `Ordered my usual size in the ${itemName} and the relaxed fit is just right. Washed well with zero loss of shape.`,
     },
     {
       rating: 4,
-      title: 'Great texture and finish',
+      title: 'Great fabric and finish',
       comment: `Really pleased with the material weight on the ${itemName}. Easily pairs with the rest of my wardrobe and arrived right on time.`,
     },
     {
       rating: 5,
-      title: 'Instant favorite in my rotation',
-      comment: `You can tell right away the ${itemName} was made in small batches. Clean seams, great color depth, and super comfortable to wear.`,
+      title: 'Instant favorite in my wardrobe',
+      comment: `You can tell right away the ${itemName} was made with care. Clean seams, rich color, and super comfortable to wear.`,
     },
   ];
 }

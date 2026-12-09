@@ -9,25 +9,25 @@ import { GarmentVisual } from './GarmentVisual';
 import { ScrollCrossfadeImageStack } from './ScrollCrossfadeImageStack';
 
 const COMBO_EDITORIAL_GALLERIES: Record<string, string[]> = {
-  'quarter-zip': [
-    EDITORIAL_IMAGES.lookbookSet,
-    EDITORIAL_IMAGES.newReleases,
-    EDITORIAL_IMAGES.thermalShirt,
+  'everyday-street-set': [
+    EDITORIAL_IMAGES.heavyweightHoodie,
+    EDITORIAL_IMAGES.relaxedJeans,
+    EDITORIAL_IMAGES.everydayCap,
   ],
-  'double-flapped-denim': [
-    EDITORIAL_IMAGES.newReleases,
+  'tee-and-denim': [
     EDITORIAL_IMAGES.denimJacket,
-    EDITORIAL_IMAGES.lookbookSet,
+    EDITORIAL_IMAGES.classicTee,
+    EDITORIAL_IMAGES.relaxedJeans,
   ],
-  'croc-leather': [
-    EDITORIAL_IMAGES.crocShirt,
-    EDITORIAL_IMAGES.tracksuits,
-    EDITORIAL_IMAGES.denimJacket,
-  ],
-  'women-edition': [
-    EDITORIAL_IMAGES.lookbookSet,
-    EDITORIAL_IMAGES.thermalShirt,
+  'sweater-and-sneakers': [
     EDITORIAL_IMAGES.newReleases,
+    EDITORIAL_IMAGES.leatherSneakers,
+    EDITORIAL_IMAGES.lookbookSet,
+  ],
+  'women-workwear': [
+    EDITORIAL_IMAGES.womenBlazer,
+    EDITORIAL_IMAGES.leatherToteBag,
+    EDITORIAL_IMAGES.womenKnitSet,
   ],
 };
 
@@ -41,15 +41,17 @@ export function ComboBuilderSection({
   onComboAdded,
 }: ComboBuilderSectionProps) {
   const { products, addMultipleToCart, formatStorePrice } = useStore();
-  const [activeTabId, setActiveTabId] = useState(COMBO_SETS[0].id);
+  const [activeTabId, setActiveTabId] = useState(COMBO_SETS[0]?.id ?? '');
   const sectionRef = useRef<HTMLElement | null>(null);
 
   const activeSet = COMBO_SETS.find((s) => s.id === activeTabId) ?? COMBO_SETS[0];
-  const topProduct = products.find((p) => p.id === activeSet.topProductId);
-  const bottomProduct = products.find((p) => p.id === activeSet.bottomProductId);
+  const topProduct = activeSet ? products.find((p) => p.id === activeSet.topProductId) : undefined;
+  const bottomProduct = activeSet
+    ? products.find((p) => p.id === activeSet.bottomProductId)
+    : undefined;
 
-  const activeGallery = COMBO_EDITORIAL_GALLERIES[activeSet.id] ?? [
-    activeSet.editorialImage,
+  const activeGallery = (activeSet && COMBO_EDITORIAL_GALLERIES[activeSet.id]) ?? [
+    activeSet?.editorialImage ?? EDITORIAL_IMAGES.newReleases,
     EDITORIAL_IMAGES.newReleases,
     EDITORIAL_IMAGES.tracksuits,
   ];
@@ -80,9 +82,9 @@ export function ComboBuilderSection({
       setBottomSize(avail);
       setIncludeBottom(true);
     }
-  }, [activeSet.id, topProduct?.id, bottomProduct?.id]);
+  }, [activeSet?.id, topProduct?.id, bottomProduct?.id]);
 
-  if (!topProduct || !bottomProduct) return null;
+  if (!activeSet || !topProduct || !bottomProduct) return null;
 
   const topColorObj = topProduct.colors.find((c) => c.name === topColor) ?? topProduct.colors[0];
   const bottomColorObj =
@@ -118,19 +120,19 @@ export function ComboBuilderSection({
       className="max-w-[1440px] mx-auto px-4 sm:px-8 py-14 sm:py-20 border-t border-[#EFEFEF]"
     >
       <p className="text-[11px] font-medium tracking-[0.2em] uppercase text-[#111111] mb-4">
-        SIGNATURE SET
+        COMPLETE THE LOOK
       </p>
       <p
         id="combo-heading"
         className="text-xs tracking-[0.14em] uppercase text-[#737373] mb-4"
       >
-        BEST WORN TOGETHER
+        SHOP MATCHING SETS
       </p>
 
-      {/* Underline Tab Selector (matches IMG_2529 / IMG_2530) */}
+      {/* Underline Tab Selector */}
       <div
         role="tablist"
-        aria-label="Signature outfit sets"
+        aria-label="Matching outfit sets"
         className="flex items-center gap-6 sm:gap-8 border-b border-[#E5E5E5] overflow-x-auto no-scrollbar mb-8"
       >
         {COMBO_SETS.map((setItem) => {
@@ -384,7 +386,7 @@ export function ComboBuilderSection({
             className="w-full h-12 px-5 bg-[#8A8A8A] hover:bg-[#111111] disabled:bg-[#D4D4D4] text-white text-xs font-medium tracking-[0.18em] uppercase flex items-center justify-between transition-colors cursor-pointer disabled:cursor-not-allowed"
           >
             <span>
-              ADD THIS COMBO{' '}
+              ADD SET TO BAG{' '}
               {selectedTotal > 0 ? `· ${formatStorePrice(selectedTotal)}` : ''}
             </span>
             <ArrowUpRight className="w-4 h-4" aria-hidden="true" />

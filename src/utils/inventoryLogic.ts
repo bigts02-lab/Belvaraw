@@ -29,8 +29,14 @@ export const CURRENCY_META: Record<
 
 export const ALL_SIZES: SizeKey[] = ['S', 'M', 'L', 'XL', '2XL', '3XL'];
 
-export function calculateProductTotalStock(sizeStock: Record<SizeKey, number>): number {
-  return ALL_SIZES.reduce((sum, sz) => sum + Math.max(0, Math.floor(sizeStock[sz] ?? 0)), 0);
+export function calculateProductTotalStock(
+  sizeStock: Record<SizeKey, number> | null | undefined
+): number {
+  if (!sizeStock || typeof sizeStock !== 'object') return 0;
+  return ALL_SIZES.reduce((sum, sz) => {
+    const val = Number(sizeStock[sz]);
+    return sum + (Number.isFinite(val) ? Math.max(0, Math.floor(val)) : 0);
+  }, 0);
 }
 
 export function isProductSoldOut(product: Pick<Product, 'sizeStock'>): boolean {
@@ -179,9 +185,19 @@ export const STANDARD_SHIPPING_FEE = 18;
 export const TAX_RATE = 0.08;
 
 export function calculateCartTotals(items: CartItem[]): CartTotals {
-  const itemCount = items.reduce((sum, item) => sum + item.quantity, 0);
+  const safeItems = Array.isArray(items)
+    ? items.filter(
+        (item): item is CartItem =>
+          Boolean(item && typeof item === 'object') &&
+          Number.isFinite(Number(item.quantity)) &&
+          Number.isFinite(Number(item.price))
+      )
+    : [];
+  const itemCount = safeItems.reduce((sum, item) => sum + Math.max(0, Number(item.quantity)), 0);
   const subtotal = Number(
-    items.reduce((sum, item) => sum + item.price * item.quantity, 0).toFixed(2)
+    safeItems
+      .reduce((sum, item) => sum + Math.max(0, Number(item.price)) * Math.max(0, Number(item.quantity)), 0)
+      .toFixed(2)
   );
   const shipping = subtotal === 0 || subtotal >= FREE_SHIPPING_THRESHOLD ? 0 : STANDARD_SHIPPING_FEE;
   const tax = Number((subtotal * TAX_RATE).toFixed(2));
@@ -420,12 +436,37 @@ export function buildProductSlides(
   const altColor =
     product.colors[(activeColorIndex + 1) % Math.max(1, product.colors.length)] ?? activeColor;
 
+  const validImages = Array.isArray(product.images)
+    ? product.images.map((src) => src.trim()).filter(Boolean)
+    : [];
+
+  if (validImages.length >= 2) {
+    const multiLabels = [
+      'Front Look',
+      'Studio Front',
+      'Studio Back',
+      'Styled View',
+      'Side Profile',
+      'Motion Look',
+      'Back Look',
+      'Detail View',
+    ];
+    return validImages.map((imageUrl, idx) => ({
+      id: `${product.id}-photo-${idx + 1}`,
+      label: multiLabels[idx] ?? `Photo ${idx + 1}`,
+      viewMode: 'front',
+      imageUrl,
+      colorHex: activeColor?.hex || '#141414',
+      accentHex: activeColor?.accentHex,
+    }));
+  }
+
   const slides: ProductGallerySlide[] = [
     {
       id: `${product.id}-front`,
       label: 'Front View',
       viewMode: 'front',
-      imageUrl: product.images[0],
+      imageUrl: validImages[0],
       colorHex: activeColor?.hex || '#141414',
       accentHex: activeColor?.accentHex,
     },
@@ -433,7 +474,7 @@ export function buildProductSlides(
       id: `${product.id}-back`,
       label: 'Back View',
       viewMode: 'back',
-      imageUrl: product.images[0],
+      imageUrl: validImages[0],
       colorHex: activeColor?.hex || '#141414',
       accentHex: activeColor?.accentHex,
     },
@@ -441,7 +482,7 @@ export function buildProductSlides(
       id: `${product.id}-detail`,
       label: product.colors.length > 1 ? `${altColor.name} Edition` : 'Fabric Detail',
       viewMode: 'detail',
-      imageUrl: product.images[0],
+      imageUrl: validImages[0],
       colorHex: altColor?.hex || '#141414',
       accentHex: altColor?.accentHex,
     },
@@ -449,7 +490,7 @@ export function buildProductSlides(
       id: `${product.id}-campaign`,
       label: 'Editorial Look',
       viewMode: 'campaign',
-      imageUrl: product.images[1] || fallbackCampaignImage,
+      imageUrl: validImages[1] || fallbackCampaignImage,
       colorHex: activeColor?.hex || '#141414',
       accentHex: activeColor?.accentHex,
     },

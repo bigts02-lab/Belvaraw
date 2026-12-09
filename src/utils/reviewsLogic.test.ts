@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { INITIAL_PRODUCTS } from '../data/catalog';
+import { TEST_SAMPLE_PRODUCTS } from './testFixtures';
 import { applyOrderStockDeduction, calculateProductTotalStock } from './inventoryLogic';
 import {
   computeReviewStats,
@@ -87,7 +87,7 @@ test('computeReviewStats computes accurate average rating and star distribution'
 });
 
 test('generateRealisticReviews produces natural customer reviews with date/time/location and zero admin markers', () => {
-  const sampleProduct = INITIAL_PRODUCTS[0];
+  const sampleProduct = TEST_SAMPLE_PRODUCTS[0];
   const reviews = generateRealisticReviews({
     scope: 'product',
     product: sampleProduct,
@@ -137,7 +137,7 @@ test('isAllowedProductImageSrc accepts https, /assets/, and safe base64 device i
 });
 
 test('sold-out products remain in catalog with 0 stock after purchase instead of being removed', () => {
-  const product = INITIAL_PRODUCTS[0];
+  const product = TEST_SAMPLE_PRODUCTS[0];
   const zeroedProduct = {
     ...product,
     sizeStock: { S: 1, M: 0, L: 0, XL: 0, '2XL': 0, '3XL': 0 },

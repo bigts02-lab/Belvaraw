@@ -4,6 +4,7 @@ import { useStore } from '../context/StoreContext';
 import type { AuthMethodKey, StoreCurrency } from '../types';
 import { countEnabledAuthMethods, normalizeAuthMethodsConfig } from '../utils/authHelpers';
 import { CURRENCY_META, formatCurrency } from '../utils/inventoryLogic';
+import { resolveLiveWebsiteUrl } from '../utils/mailConfig';
 
 const CURRENCY_OPTIONS: Array<{
   code: StoreCurrency;
@@ -30,6 +31,7 @@ export function AdminStoreSettingsPanel() {
   const [gbpRate, setGbpRate] = useState(String(storeSettings.exchangeRates.GBP));
 
   const [email, setEmail] = useState(storeSettings.contact.email);
+  const [websiteUrl, setWebsiteUrl] = useState(storeSettings.contact.websiteUrl ?? '');
   const [phone, setPhone] = useState(storeSettings.contact.phone);
   const [whatsapp, setWhatsapp] = useState(storeSettings.contact.whatsapp);
   const [studioAddress, setStudioAddress] = useState(storeSettings.contact.studioAddress);
@@ -40,11 +42,14 @@ export function AdminStoreSettingsPanel() {
   const [twitterHandle, setTwitterHandle] = useState(storeSettings.contact.twitterHandle);
   const [tiktokHandle, setTiktokHandle] = useState(storeSettings.contact.tiktokHandle);
 
+  const autoDetectedWebsiteUrl = resolveLiveWebsiteUrl();
+
   useEffect(() => {
     setCurrency(storeSettings.currency);
     setNgnRate(String(storeSettings.exchangeRates.NGN));
     setGbpRate(String(storeSettings.exchangeRates.GBP));
     setEmail(storeSettings.contact.email);
+    setWebsiteUrl(storeSettings.contact.websiteUrl ?? '');
     setPhone(storeSettings.contact.phone);
     setWhatsapp(storeSettings.contact.whatsapp);
     setStudioAddress(storeSettings.contact.studioAddress);
@@ -83,6 +88,7 @@ export function AdminStoreSettingsPanel() {
     await updateStoreSettings({
       contact: {
         email: email.trim() || 'rawmarket360@gmail.com',
+        websiteUrl: websiteUrl.trim() || undefined,
         phone: phone.trim(),
         whatsapp: whatsapp.trim(),
         studioAddress: studioAddress.trim(),
@@ -172,7 +178,7 @@ export function AdminStoreSettingsPanel() {
               <span>Store Pricing Currency (Nigeria &amp; Worldwide)</span>
             </h2>
             <p className="text-sm text-[#475569] mt-1">
-              Choose whether Belvaraw Raw Fashion Hub displays and prices all catalog editions in Nigerian Naira (₦), US Dollar ($), or British Pound (£).
+              Choose whether Belvaraw Raw Fashion Hub displays and prices all store products in Nigerian Naira (₦), US Dollar ($), or British Pound (£).
             </p>
           </div>
           <span className="text-sm font-mono font-semibold text-[#1D4ED8] bg-[#EFF6FF] px-3 py-1.5 border border-[#BFDBFE] self-start sm:self-auto">
@@ -310,7 +316,7 @@ export function AdminStoreSettingsPanel() {
 
             <div>
               <label htmlFor="contact-whatsapp" className="block text-sm font-medium text-[#0A0A0A] mb-1.5">
-                WhatsApp Concierge
+                WhatsApp Support Number
               </label>
               <input
                 id="contact-whatsapp"
@@ -320,6 +326,27 @@ export function AdminStoreSettingsPanel() {
                 className="w-full h-10 px-3 border border-[#CBD5E1] text-sm text-[#0A0A0A] focus:outline-none focus:border-[#1D4ED8]"
               />
             </div>
+          </div>
+
+          <div>
+            <label htmlFor="contact-website-url" className="block text-sm font-medium text-[#0A0A0A] mb-1.5">
+              <span className="inline-flex items-center gap-1.5">
+                <Globe className="w-4 h-4 text-[#1D4ED8]" aria-hidden="true" />
+                Official Website Link for Emails (Leave Blank to Auto-Detect Live Domain)
+              </span>
+            </label>
+            <input
+              id="contact-website-url"
+              type="url"
+              value={websiteUrl}
+              onChange={(e) => setWebsiteUrl(e.target.value)}
+              placeholder={`Auto-detected: ${autoDetectedWebsiteUrl}`}
+              className="w-full h-10 px-3 border border-[#CBD5E1] text-sm text-[#0A0A0A] focus:outline-none focus:border-[#1D4ED8]"
+            />
+            <p className="text-xs text-[#64748B] mt-1">
+              When left blank, every outgoing email automatically links to your current live website URL (here and automatically on Lovable or your custom domain):{' '}
+              <span className="font-mono text-[#0A0A0A]">{autoDetectedWebsiteUrl}</span>
+            </p>
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">

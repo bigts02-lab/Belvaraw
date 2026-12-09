@@ -171,26 +171,26 @@ export function InfoPageView({
         },
         {
           heading: 'Refund Processing',
-          body: `Once inspected by our ${contact.cityCountry} atelier team, approved refunds are credited back to your original payment method in the billed currency (NGN, USD, or GBP) within 3–5 business days.`,
+          body: `Once inspected by our ${contact.cityCountry} team, approved refunds are credited back to your original payment method in the billed currency (NGN, USD, or GBP) within 3–5 business days.`,
         },
       ],
     },
     authenticity: {
-      eyebrow: 'CLIENT CARE · CRAFTSMANSHIP',
-      title: 'Authenticity & Garment Care',
-      subtitle: 'Small-Run Craftsmanship & Care Standards from Belvaraw Raw Fashion Hub',
+      eyebrow: 'CLIENT CARE · QUALITY & CARE',
+      title: 'Quality & Garment Care',
+      subtitle: 'Simple Care Instructions to Keep Your Belvaraw Raw Fashion Hub Items Looking Great',
       sections: [
         {
-          heading: 'Numbered Small-Run Editions',
-          body: 'Every Belvaraw Raw Fashion Hub garment, leather bag, and pair of shoes is produced in limited studio runs with woven neck labels, embossed seals, and live SKU inventory serialization so every edition can be verified.',
+          heading: 'Quality Checks & Verified Stock',
+          body: 'Every Belvaraw Raw Fashion Hub item—clothing, leather bags, and footwear—is inspected before shipping and tracked by SKU so you always receive genuine store merchandise.',
         },
         {
           heading: 'Leather & Knitwear Care',
-          body: 'Embossed crocodile-grain leather outerwear, structured leather bags, and jacquard knitwear should be conditioned gently or cleaned by a leather specialist and stored away from direct heat.',
+          body: 'Wipe leather jackets and bags with a soft dry cloth, use a mild leather conditioner when needed, and store them away from direct heat. Hand wash or dry clean knitwear to keep its shape.',
         },
         {
           heading: 'Heavyweight Cotton & Jersey Care',
-          body: 'Heavyweight 310gsm–460gsm cotton tees, hoodies, and sweat shorts should be washed cold inside-out on a gentle cycle and laid flat to dry to preserve puff print, embroidery, and color depth.',
+          body: 'Wash cotton hoodies, tops, and tracksuits cold inside-out on a gentle cycle and lay flat to dry to keep the fabric soft and the color fresh.',
         },
       ],
     },
@@ -224,11 +224,11 @@ export function InfoPageView({
         },
         {
           heading: 'Order Acceptance & Fulfillment',
-          body: 'Orders are confirmed once payment or approved delivery verification completes. In rare cases of simultaneous limited-run sellouts, our client care team notifies you immediately with a full refund or priority restock option.',
+          body: 'Orders are confirmed once payment or approved delivery verification completes. If an item sells out unexpectedly, our customer care team will contact you right away with a full refund or restock update.',
         },
         {
           heading: 'Intellectual Property',
-          body: `All garment silhouettes, bags, footwear designs, photography, lookbook campaigns, and Belvaraw Raw Fashion Hub trademarks remain the exclusive intellectual property of Belvaraw Raw Fashion Hub (${contact.studioAddress}, ${contact.cityCountry}).`,
+          body: `All clothing, bag, and footwear designs, product photography, and Belvaraw Raw Fashion Hub brand assets belong exclusively to Belvaraw Raw Fashion Hub (${contact.studioAddress}, ${contact.cityCountry}).`,
         },
       ],
     },
@@ -430,7 +430,7 @@ export function InfoPageView({
                     Need Dispatch Support?
                   </p>
                   <p className="text-xs text-[#525252] leading-relaxed">
-                    WhatsApp Concierge: {contact.whatsapp} · {contact.businessHours}
+                    WhatsApp Support: {contact.whatsapp} · {contact.businessHours}
                   </p>
                 </div>
               </div>
@@ -448,54 +448,54 @@ export function InfoPageView({
                   About Belvaraw Raw Fashion Hub
                 </h1>
                 <p className="text-sm sm:text-base text-[#525252] leading-relaxed">
-                  Belvaraw Raw Fashion Hub is a contemporary luxury fashion house operating from{' '}
+                  Belvaraw Raw Fashion Hub is an independent fashion store based at{' '}
                   <span className="text-[#111111] font-medium">
                     {contact.studioAddress}, {contact.cityCountry}
                   </span>{' '}
-                  and worn worldwide. Every collection merges heavyweight fabric engineering, structured leather bags, sculptural footwear, and numbered small-run craftsmanship.
+                  serving customers worldwide. We focus on well-made everyday clothing, genuine leather bags, and comfortable footwear built to look good and last.
                 </p>
               </header>
 
-              {/* Four Brand Standards (preserved cleanly from former footer strip) */}
+              {/* Four Brand Standards */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-8">
-                <div className="p-6 border border-[#EFEFEF] space-y-2.5">
+                <div className="p-6 border border-[#EFEFEF] space-y-2.5 transition-all duration-300 hover:-translate-y-1 hover:border-[#D4D4D4]">
                   <MapPin className="w-4 h-4 text-[#111111]" aria-hidden="true" />
                   <h2 className="text-xs font-semibold tracking-[0.16em] uppercase text-[#111111]">
-                    Small-Run Luxury Atelier
+                    Quality Fabrics &amp; Fit
                   </h2>
                   <p className="text-xs text-[#525252] leading-relaxed">
-                    Architectural streetwear crafted in controlled seasonal editions—never mass-produced.
+                    Everyday clothing, outerwear, and knitwear made with durable fabrics and careful stitching.
                   </p>
                 </div>
 
-                <div className="p-6 border border-[#EFEFEF] space-y-2.5">
+                <div className="p-6 border border-[#EFEFEF] space-y-2.5 transition-all duration-300 hover:-translate-y-1 hover:border-[#D4D4D4]">
                   <Globe className="w-4 h-4 text-[#111111]" aria-hidden="true" />
                   <h2 className="text-xs font-semibold tracking-[0.16em] uppercase text-[#111111]">
                     Worldwide Express Delivery
                   </h2>
                   <p className="text-xs text-[#525252] leading-relaxed">
-                    Direct DHL Express &amp; FedEx Priority fulfillment to over 190 countries globally.
+                    Direct DHL Express &amp; FedEx Priority delivery to over 190 countries globally.
                   </p>
                 </div>
 
-                <div className="p-6 border border-[#EFEFEF] space-y-2.5">
+                <div className="p-6 border border-[#EFEFEF] space-y-2.5 transition-all duration-300 hover:-translate-y-1 hover:border-[#D4D4D4]">
                   <Truck className="w-4 h-4 text-[#111111]" aria-hidden="true" />
                   <h2 className="text-xs font-semibold tracking-[0.16em] uppercase text-[#111111]">
                     Live Shipment Tracking
                   </h2>
                   <p className="text-xs text-[#525252] leading-relaxed">
-                    End-to-end order visibility from studio seal to doorstep, with complimentary shipping above{' '}
+                    Track your order from checkout to delivery, with free express shipping on orders over{' '}
                     {formatStorePrice(FREE_SHIPPING_THRESHOLD)}.
                   </p>
                 </div>
 
-                <div className="p-6 border border-[#EFEFEF] space-y-2.5">
+                <div className="p-6 border border-[#EFEFEF] space-y-2.5 transition-all duration-300 hover:-translate-y-1 hover:border-[#D4D4D4]">
                   <ShieldCheck className="w-4 h-4 text-[#111111]" aria-hidden="true" />
                   <h2 className="text-xs font-semibold tracking-[0.16em] uppercase text-[#111111]">
-                    Authentic Small-Run Drops
+                    Quality Guaranteed
                   </h2>
                   <p className="text-xs text-[#525252] leading-relaxed">
-                    Every piece carries woven labels, live SKU verification, and a 14-day studio exchange guarantee.
+                    Every order is checked before dispatch and backed by our 14-day return and exchange policy.
                   </p>
                 </div>
               </div>
@@ -506,7 +506,7 @@ export function InfoPageView({
                   onClick={() => onNavigate('catalog', 'All')}
                   className="inline-flex items-center gap-2.5 px-7 py-3.5 bg-[#111111] text-white text-xs font-medium tracking-[0.18em] uppercase hover:bg-[#2A2A2A] cursor-pointer"
                 >
-                  <span>Explore All Editions</span>
+                  <span>Shop All Products</span>
                   <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
                 </button>
                 <button
@@ -514,7 +514,7 @@ export function InfoPageView({
                   onClick={() => onSelectPage('contact')}
                   className="px-7 py-3.5 border border-[#111111] text-[#111111] text-xs font-medium tracking-[0.18em] uppercase hover:bg-[#FAFAFA] cursor-pointer"
                 >
-                  Visit Studio &amp; Contact
+                  Contact Us
                 </button>
               </div>
             </div>
@@ -564,7 +564,7 @@ export function InfoPageView({
                 <div className="p-6 border border-[#EFEFEF] space-y-2">
                   <p className="text-[10px] font-semibold tracking-[0.2em] uppercase text-[#737373] flex items-center gap-2">
                     <Phone className="w-3.5 h-3.5 text-[#111111]" aria-hidden="true" />
-                    Phone &amp; WhatsApp Concierge
+                    Phone &amp; WhatsApp Support
                   </p>
                   <p className="text-sm text-[#111111]">Phone: {contact.phone}</p>
                   <p className="text-xs text-[#525252]">WhatsApp: {contact.whatsapp}</p>
@@ -694,7 +694,7 @@ export function InfoPageView({
                   Size &amp; Fit Guide (S – 3XL)
                 </h1>
                 <p className="text-sm text-[#525252] leading-relaxed">
-                  Belvaraw Raw Fashion Hub tops and outerwear feature a structured, dropped-shoulder streetwear silhouette. Take your true size for the intended relaxed drape, or size down one step for a closer tailored fit.
+                  Belvaraw Raw Fashion Hub tops and jackets have a comfortable relaxed fit. Order your usual size for an easy everyday fit, or size down one step for a closer fit.
                 </p>
               </header>
 
@@ -704,9 +704,9 @@ export function InfoPageView({
                     <tr className="bg-[#FAFAFA] border-b border-[#EAEAEA] text-[10px] font-semibold tracking-[0.18em] uppercase text-[#525252]">
                       <th className="py-3.5 px-4">Size</th>
                       <th className="py-3.5 px-4">Chest</th>
-                      <th className="py-3.5 px-4">Garment Length</th>
+                      <th className="py-3.5 px-4">Length</th>
                       <th className="py-3.5 px-4">Shoulder</th>
-                      <th className="py-3.5 px-4">Silhouette</th>
+                      <th className="py-3.5 px-4">Fit</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-[#EFEFEF] text-xs text-[#111111]">
@@ -726,10 +726,10 @@ export function InfoPageView({
               <div className="p-6 bg-[#FAFAFA] border border-[#EFEFEF] flex flex-wrap items-center justify-between gap-4">
                 <div className="space-y-1">
                   <p className="text-xs font-semibold tracking-[0.14em] uppercase text-[#111111]">
-                    Personal Styling Assistance
+                    Need Sizing Help?
                   </p>
                   <p className="text-xs text-[#525252]">
-                    Unsure between two sizes? Message our {contact.cityCountry} atelier stylists on WhatsApp ({contact.whatsapp}) or email {contact.email} with your height and preferred fit.
+                    Not sure which size to pick? Message our {contact.cityCountry} team on WhatsApp ({contact.whatsapp}) or email {contact.email} with your height and usual size.
                   </p>
                 </div>
                 <button

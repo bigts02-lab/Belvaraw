@@ -172,12 +172,15 @@ export function Navbar({
     onMenuOpenChange(false);
   };
 
+  const safeCategories = Array.isArray(storeSettings.categories) ? storeSettings.categories : [];
+  const detectedCurrencyMeta = CURRENCY_META[detectedLocation.currency] ?? CURRENCY_META.NGN;
+
   const activeDepartmentSubMenu =
     menuPage === 'men' || menuPage === 'women' || menuPage === 'accessories'
       ? {
           ...DEPARTMENT_META[menuPage],
-          items: storeSettings.categories
-            .filter((c) => c.department === menuPage && !c.hidden)
+          items: safeCategories
+            .filter((c) => c && c.department === menuPage && !c.hidden)
             .sort((a, b) => a.order - b.order)
             .map((c) => ({ id: c.id, label: c.label, category: c.slug })),
         }
@@ -252,7 +255,7 @@ export function Navbar({
               className="hidden sm:inline-flex h-9 px-2 border border-[#E5E5E5] bg-white text-[11px] font-mono text-[#525252] tracking-[0.04em] uppercase hover:border-[#111111] focus:outline-none focus:border-[#111111] cursor-pointer"
             >
               <option value="auto">
-                {CURRENCY_META[detectedLocation.currency].code} {CURRENCY_META[detectedLocation.currency].symbol}
+                {detectedCurrencyMeta.code} {detectedCurrencyMeta.symbol}
               </option>
               <option value="NGN">NGN (₦)</option>
               <option value="USD">USD ($)</option>
@@ -456,7 +459,7 @@ export function Navbar({
                                 onNavigate('catalog', activeCategory || 'All');
                               }
                             }}
-                            placeholder="Search editions or SKU..."
+                            placeholder="Search products or SKU..."
                             aria-label="Search products"
                             className="w-full h-10 pl-9 pr-8 border border-[#E5E5E5] text-xs text-[#111111] placeholder:text-[#8A8A8A] focus:outline-none focus:border-[#111111]"
                           />
@@ -684,7 +687,7 @@ export function Navbar({
                         className="h-9 px-2.5 border border-[#E5E5E5] bg-white text-xs text-[#111111] focus:outline-none focus:border-[#111111] cursor-pointer"
                       >
                         <option value="auto">
-                          Auto ({CURRENCY_META[detectedLocation.currency].code} {CURRENCY_META[detectedLocation.currency].symbol})
+                          Auto ({detectedCurrencyMeta.code} {detectedCurrencyMeta.symbol})
                         </option>
                         <option value="NGN">NGN (₦)</option>
                         <option value="USD">USD ($)</option>

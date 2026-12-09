@@ -22,9 +22,10 @@ export function ProductCard({
   const [isRevealed, setIsRevealed] = useState(false);
   const cardRef = useRef<HTMLElement | null>(null);
 
+  const safeColors = Array.isArray(product.colors) ? product.colors : [];
   const totalStock = calculateProductTotalStock(product.sizeStock);
   const isSoldOut = totalStock === 0;
-  const activeColor = product.colors[selectedColorIdx] ?? product.colors[0];
+  const activeColor = safeColors[selectedColorIdx] ?? safeColors[0];
   const isLiked = likedProductIds.includes(product.id);
   const rawLikesCount = typeof product.likesCount === 'number' ? product.likesCount : 0;
   const likesCount = Math.max(isLiked ? 1 : 0, rawLikesCount);
@@ -68,17 +69,18 @@ export function ProductCard({
       className="group flex flex-col select-none min-w-0 animate-rfh-fade-up"
     >
       {/* Unframed Product Image */}
-      <div className="relative aspect-square w-full bg-transparent overflow-hidden">
+      <div className="relative aspect-[3/4] w-full bg-transparent overflow-hidden">
         <button
           type="button"
           onClick={() => onOpenProduct(product, activeColor?.name)}
           aria-label={`View full page for ${product.name}`}
-          className="block w-full h-full cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#111111]"
+          className="block w-full h-full cursor-pointer transition-transform duration-700 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:scale-[1.03] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#111111]"
         >
           <GarmentVisual
             product={product}
             colorHex={activeColor?.hex}
             accentHex={activeColor?.accentHex}
+            fit="contain"
           />
         </button>
 
@@ -92,11 +94,11 @@ export function ProductCard({
           data-testid={`product-like-btn-${product.id}`}
           aria-label={isLiked ? `Unlike ${product.name}` : `Like ${product.name}`}
           aria-pressed={isLiked}
-          className="absolute top-3 left-3 z-10 inline-flex items-center gap-1.5 px-2.5 h-8 bg-white/92 backdrop-blur-xs border border-[#E5E5E5] hover:border-[#111111] text-[#111111] transition-colors cursor-pointer"
+          className="absolute top-3 left-3 z-10 inline-flex items-center gap-1.5 px-2.5 h-8 bg-white/92 backdrop-blur-xs border border-[#E5E5E5] hover:border-[#111111] hover:scale-105 active:scale-95 text-[#111111] transition-all duration-200 cursor-pointer"
         >
           <Heart
-            className={`w-3.5 h-3.5 transition-transform ${
-              isLiked ? 'fill-[#111111] text-[#111111] scale-105' : 'text-[#525252]'
+            className={`w-3.5 h-3.5 transition-transform duration-200 ${
+              isLiked ? 'fill-[#111111] text-[#111111] animate-rfh-heart-bounce' : 'text-[#525252]'
             }`}
             aria-hidden="true"
           />
@@ -142,15 +144,9 @@ export function ProductCard({
 
       {/* Centered Product Metadata */}
       <div className="pt-4 pb-2 text-center flex flex-col items-center gap-1">
-        <h3
-          aria-hidden={!isRevealed}
-          className={`text-[12px] sm:text-[13px] font-medium tracking-[0.06em] uppercase text-[#111111] leading-snug transition-opacity duration-150 ${
-            isRevealed ? 'opacity-100 pointer-events-auto' : 'opacity-0 pointer-events-none'
-          }`}
-        >
+        <h3 className="text-[12px] sm:text-[13px] font-medium tracking-[0.06em] uppercase text-[#111111] leading-snug">
           <button
             type="button"
-            tabIndex={isRevealed ? 0 : -1}
             onClick={() => onOpenProduct(product, activeColor?.name)}
             className="hover:underline underline-offset-4 cursor-pointer"
           >
@@ -180,7 +176,7 @@ export function ProductCard({
         )}
 
         {/* Immediately swaps from "Available in X colors" to circular color indicators when Quick View is active */}
-        {product.colors.length > 1 && (
+        {safeColors.length > 1 && (
           <div className="mt-1 min-h-[24px] flex items-center justify-center">
             {isRevealed ? (
               <div
@@ -188,7 +184,7 @@ export function ProductCard({
                 role="group"
                 aria-label={`Color options for ${product.name}`}
               >
-                {product.colors.map((color, idx) => {
+                {safeColors.map((color, idx) => {
                   const active = idx === selectedColorIdx;
                   return (
                     <button
@@ -215,7 +211,7 @@ export function ProductCard({
               </div>
             ) : (
               <p className="text-[12px] text-[#737373]">
-                Available in {product.colors.length} colors
+                Available in {safeColors.length} colors
               </p>
             )}
           </div>

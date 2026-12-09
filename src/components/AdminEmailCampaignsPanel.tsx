@@ -26,6 +26,8 @@ import type { DailyEmailThemeKey, StoreCurrency } from '../types';
 import {
   composeDailyBrandedEmail,
   DAILY_EMAIL_THEMES,
+  EMAIL_PRODUCT_SET_SIZE,
+  getProductSetCount,
   getTodayDateKey,
 } from '../utils/dailyEmailComposer';
 import { calculateProductTotalStock, formatCurrency } from '../utils/inventoryLogic';
@@ -33,6 +35,7 @@ import {
   getCurrencyDisplayMeta,
   groupRecipientsByCurrency,
 } from '../utils/locationCurrency';
+import { resolveLiveWebsiteUrl } from '../utils/mailConfig';
 import { AdminResendSetupCard } from './AdminResendSetupCard';
 import { GarmentVisual } from './GarmentVisual';
 
@@ -52,6 +55,7 @@ export function AdminEmailCampaignsPanel() {
     composeThreeDailyEmailsForAdmin,
     sendPendingAuthorizationReminder,
     updateCampaignDraft,
+    rotateCampaignProductSet,
     resendCampaignPreviewToAdmin,
     authorizeAndSendCampaign,
   } = useStore();
@@ -68,6 +72,7 @@ export function AdminEmailCampaignsPanel() {
   const [selectedTheme, setSelectedTheme] = useState<DailyEmailThemeKey | 'random'>('random');
   const [composing, setComposing] = useState(false);
   const [composingBatch, setComposingBatch] = useState(false);
+  const [rotatingSet, setRotatingSet] = useState(false);
   const [sendingReminder, setSendingReminder] = useState(false);
   const [resendingPreview, setResendingPreview] = useState(false);
   const [authorizing, setAuthorizing] = useState(false);
@@ -170,6 +175,37 @@ export function AdminEmailCampaignsPanel() {
       .filter((p): p is NonNullable<typeof p> => Boolean(p));
   }, [products, selectedCampaign]);
 
+  const liveWebsiteUrl = useMemo(
+    () =>
+      resolveLiveWebsiteUrl({
+        explicitWebsiteUrl: storeSettings.contact.websiteUrl,
+      }),
+    [storeSettings.contact.websiteUrl]
+  );
+
+  const totalCatalogProductSets = useMemo(
+    () => getProductSetCount(products, EMAIL_PRODUCT_SET_SIZE),
+    [products]
+  );
+
+  const activeProductSetNumber = selectedCampaign?.productSetNumber ?? 1;
+  const activeTotalProductSets = Math.max(
+    selectedCampaign?.totalProductSets ?? totalCatalogProductSets,
+    totalCatalogProductSets
+  );
+
+  const handleRotateProductSet = async (nextSetIndex: number) => {
+    if (!selectedCampaign || selectedCampaign.status !== 'pending_authorization' || rotatingSet) {
+      return;
+    }
+    setRotatingSet(true);
+    try {
+      await rotateCampaignProductSet(selectedCampaign.id, nextSetIndex);
+    } finally {
+      setRotatingSet(false);
+    }
+  };
+
   // Dynamically render the selected campaign in the chosen preview currency (or store default)
   // while also upgrading older saved HTML to the full-screen localized daily design
   const renderedPreview = useMemo(() => {
@@ -178,7 +214,10 @@ export function AdminEmailCampaignsPanel() {
       previewCurrency === 'auto' &&
       selectedCampaign.htmlBody.includes('data-belvaraw-fullscreen="true"') &&
       selectedCampaign.htmlBody.includes('data-belvaraw-design="') &&
-      selectedCampaign.htmlBody.includes(`data-belvaraw-currency="${storeSettings.currency}"`);
+      selectedCampaign.htmlBody.includes('data-belvaraw-product-set="') &&
+      selectedCampaign.htmlBody.includes(`data-belvaraw-currency="${storeSettings.currency}"`) &&
+      selectedCampaign.htmlBody.includes(liveWebsiteUrl) &&
+      selectedCampaign.htmlBody.includes(storeSettings.contact.email);
 
     if (matchesSavedCurrency) {
       return {
@@ -187,10 +226,6 @@ export function AdminEmailCampaignsPanel() {
       };
     }
 
-    const baseUrl =
-      typeof window !== 'undefined' && window.location?.origin
-        ? window.location.origin
-        : 'https://belvaraw.com';
     const meta = getCurrencyDisplayMeta(activePreviewCurrency);
     const composed = composeDailyBrandedEmail({
       products,
@@ -198,9 +233,10 @@ export function AdminEmailCampaignsPanel() {
       dateKey: selectedCampaign.campaignDate,
       themeKey: selectedCampaign.themeKey,
       editionNumber: selectedCampaign.editionNumber ?? 1,
+      productSetIndex: (selectedCampaign.productSetNumber ?? 1) - 1,
       featuredProductIdsOverride: selectedCampaign.featuredProductIds,
       subjectOverride: selectedCampaign.subject,
-      storeBaseUrl: baseUrl,
+      storeBaseUrl: liveWebsiteUrl,
       currencyOverride: activePreviewCurrency,
       currencyNote:
         previewCurrency === 'auto'
@@ -211,7 +247,14 @@ export function AdminEmailCampaignsPanel() {
       htmlBody: composed.htmlBody,
       textBody: composed.textBody,
     };
-  }, [selectedCampaign, products, storeSettings, previewCurrency, activePreviewCurrency]);
+  }, [
+    selectedCampaign,
+    products,
+    storeSettings,
+    previewCurrency,
+    activePreviewCurrency,
+    liveWebsiteUrl,
+  ]);
 
   const renderedHtmlBody = renderedPreview.htmlBody;
   const renderedTextBody = renderedPreview.textBody;
@@ -640,7 +683,8 @@ export function AdminEmailCampaignsPanel() {
                       >
                         <div className="flex items-center justify-between gap-2 text-[11px] font-mono">
                           <span className={isActive ? 'text-[#93C5FD]' : 'text-[#475569]'}>
-                            {cmp.campaignDate} · Ed. {cmp.editionNumber ?? 1}/3
+                            {cmp.campaignDate} · Ed. {cmp.editionNumber ?? 1}/3 · Set{' '}
+                            {cmp.productSetNumber ?? 1}/{cmp.totalProductSets ?? totalCatalogProductSets}
                           </span>
                           <span
                             className={`font-semibold ${
@@ -824,6 +868,82 @@ export function AdminEmailCampaignsPanel() {
                       </button>
                     )}
                   </form>
+
+                  {/* Rotating 5-Product Set View Switcher & Auto-Embedded Contact / Website Links */}
+                  <div
+                    data-testid="campaign-product-set-switcher"
+                    className="flex flex-col xl:flex-row xl:items-center justify-between gap-3 p-3.5 bg-[#F8FAFC] border border-[#E2E8F0]"
+                  >
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#0A0A0A]">
+                        <Layers className="w-3.5 h-3.5 text-[#1D4ED8]" aria-hidden="true" />
+                        <span>
+                          Product Set {activeProductSetNumber} of {activeTotalProductSets} (
+                          {featuredProducts.length || EMAIL_PRODUCT_SET_SIZE} products per view)
+                        </span>
+                      </span>
+
+                      {selectedCampaign.status === 'pending_authorization' && (
+                        <div className="inline-flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => handleRotateProductSet(activeProductSetNumber - 2)}
+                            disabled={rotatingSet || activeTotalProductSets <= 1}
+                            data-testid="product-set-prev-btn"
+                            className="h-8 px-2.5 border border-[#CBD5E1] bg-white text-xs font-semibold text-[#0A0A0A] hover:border-[#0A0A0A] transition-colors inline-flex items-center gap-1 cursor-pointer disabled:opacity-40"
+                          >
+                            <ChevronLeft className="w-3.5 h-3.5" aria-hidden="true" />
+                            Prev 5
+                          </button>
+                          <select
+                            aria-label="Select 5-product set view"
+                            value={activeProductSetNumber - 1}
+                            onChange={(e) => handleRotateProductSet(Number(e.target.value))}
+                            disabled={rotatingSet || activeTotalProductSets <= 1}
+                            className="h-8 px-2 border border-[#CBD5E1] bg-white text-xs font-mono font-semibold text-[#0A0A0A] focus:outline-none focus:border-[#1D4ED8] cursor-pointer"
+                          >
+                            {Array.from({ length: activeTotalProductSets }, (_, idx) => (
+                              <option key={idx} value={idx}>
+                                Set {idx + 1} / {activeTotalProductSets}
+                              </option>
+                            ))}
+                          </select>
+                          <button
+                            type="button"
+                            onClick={() => handleRotateProductSet(activeProductSetNumber)}
+                            disabled={rotatingSet || activeTotalProductSets <= 1}
+                            data-testid="product-set-next-btn"
+                            className="h-8 px-2.5 border border-[#0A0A0A] bg-[#0A0A0A] text-xs font-semibold text-white hover:bg-[#1E293B] transition-colors inline-flex items-center gap-1 cursor-pointer disabled:opacity-40"
+                          >
+                            Next 5
+                            <ChevronRight className="w-3.5 h-3.5" aria-hidden="true" />
+                          </button>
+                        </div>
+                      )}
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-[#334155]">
+                      <span className="inline-flex items-center gap-1.5">
+                        <Globe className="w-3.5 h-3.5 text-[#1D4ED8] shrink-0" aria-hidden="true" />
+                        <span className="text-[#64748B]">Auto Website Link:</span>
+                        <a
+                          href={liveWebsiteUrl}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="font-mono font-semibold text-[#1D4ED8] hover:underline truncate max-w-[230px]"
+                        >
+                          {liveWebsiteUrl}
+                        </a>
+                      </span>
+                      <span className="inline-flex items-center gap-1.5">
+                        <Mail className="w-3.5 h-3.5 text-[#1D4ED8] shrink-0" aria-hidden="true" />
+                        <span className="text-[#64748B]">Contact Us:</span>
+                        <span className="font-mono font-semibold text-[#0A0A0A]">
+                          {storeSettings.contact.email}
+                        </span>
+                      </span>
+                    </div>
+                  </div>
 
                   <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 pt-2 border-t border-[#E2E8F0]">
                     {/* Content View Switcher */}

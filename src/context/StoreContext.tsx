@@ -54,8 +54,14 @@ import {
   buildFormattedFromHeader,
   getEffectiveNoReplyEmail,
   normalizeWebsiteNoReplyConfig,
+  resolveLiveWebsiteUrl,
   type WebsiteNoReplyConfig,
 } from '../utils/mailConfig';
+import {
+  isLegacyFakeSeedProduct,
+  needsCatalogCloudSync,
+  reconcileRealCatalogProducts,
+} from '../utils/catalogReconcile';
 import type {
   ActivityType,
   AdminEmailNotificationLog,
@@ -156,6 +162,20 @@ function stripUndefinedDeep<T>(value: T): T {
     return cleaned as T;
   }
   return value;
+}
+
+function stripServerMetaFields<T>(value: T): T {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) {
+    return value;
+  }
+  const clone: Record<string, unknown> = { ...(value as Record<string, unknown>) };
+  delete clone.serverCreatedAt;
+  delete clone.serverUpdatedAt;
+  delete clone.serverSentAt;
+  if (clone.updatedAt && typeof clone.updatedAt !== 'string') {
+    delete clone.updatedAt;
+  }
+  return clone as T;
 }
 
 export interface PaymentSecretMeta {
@@ -331,25 +351,18 @@ function loadLocalState(): PersistedState {
         cart: [],
       };
     }
-    const parsed = JSON.parse(raw) as Partial<PersistedState>;
+    const rawParsed = JSON.parse(raw) as unknown;
+    if (!rawParsed || typeof rawParsed !== 'object' || Array.isArray(rawParsed)) {
+      throw new Error('Invalid cached storefront state');
+    }
+    const parsed = rawParsed as Partial<PersistedState>;
     const catalogClearedByAdmin = Boolean(parsed.catalogClearedByAdmin);
 
-    const mergedProducts: Product[] = catalogClearedByAdmin
-      ? Array.isArray(parsed.products)
-        ? parsed.products
-        : []
-      : (() => {
-          if (!Array.isArray(parsed.products) || parsed.products.length === 0) {
-            return INITIAL_PRODUCTS;
-          }
-          const existingIds = new Set(parsed.products.map((p) => p.id));
-          const missingBelvarawEditions = INITIAL_PRODUCTS.filter(
-            (p) => p.id.startsWith('belvaraw-') && !existingIds.has(p.id)
-          );
-          return missingBelvarawEditions.length > 0
-            ? [...missingBelvarawEditions, ...parsed.products]
-            : parsed.products;
-        })();
+    const mergedProducts: Product[] = reconcileRealCatalogProducts(
+      Array.isArray(parsed.products) ? parsed.products : [],
+      INITIAL_PRODUCTS,
+      { catalogClearedByAdmin }
+    );
 
     const mergedCategories = (() => {
       const normalized = normalizeStoreCategories(
@@ -365,39 +378,99 @@ function loadLocalState(): PersistedState {
       return missingCore.length > 0 ? [...normalized, ...missingCore] : normalized;
     })();
 
+    const filterPlainObjects = <T,>(val: unknown): T[] =>
+      Array.isArray(val)
+        ? val.filter((item): item is T => Boolean(item && typeof item === 'object' && !Array.isArray(item)))
+        : [];
+
+    const safeOrders = filterPlainObjects<StoreOrder>(parsed.orders).filter(
+      (o) => typeof o.id === 'string' && Array.isArray(o.items)
+    );
+    const safeReviews = filterPlainObjects<StoreReview>(parsed.reviews).filter(
+      (r) =>
+        typeof r.id === 'string' &&
+        (r.scope === 'store' || r.scope === 'product') &&
+        Number.isFinite(Number(r.rating))
+    );
+    const safeUsers = filterPlainObjects<RegisteredUser>(parsed.registeredUsers).filter(
+      (u) => typeof u.id === 'string' && typeof u.email === 'string'
+    );
+    const safeCampaigns = filterPlainObjects<DailyEmailCampaign>(parsed.emailCampaigns).filter(
+      (c) => typeof c.id === 'string' && typeof c.campaignDate === 'string'
+    );
+    const safeEmailRecords = filterPlainObjects<AdminEmailRecord>(parsed.emailRecords).filter(
+      (r) => typeof r.id === 'string' && typeof r.subject === 'string'
+    );
+    const safeActivities = filterPlainObjects<StoreActivity>(parsed.activities).filter(
+      (a) => typeof a.id === 'string' && typeof a.title === 'string'
+    );
+    const safeAlertLogs = filterPlainObjects<LowStockAlertLog>(parsed.alertLogs).filter(
+      (a) => typeof a.id === 'string'
+    );
+    const safeNotificationLogs = filterPlainObjects<AdminEmailNotificationLog>(parsed.notificationLogs).filter(
+      (n) => typeof n.id === 'string'
+    );
+    const safeCart = filterPlainObjects<CartItem>(parsed.cart).filter(
+      (item) =>
+        typeof item.productId === 'string' &&
+        Number.isFinite(Number(item.quantity)) &&
+        Number(item.quantity) > 0 &&
+        Number.isFinite(Number(item.price))
+    );
+
+    const rawCurrency = parsed.storeSettings?.currency;
+    const safeCurrency: StoreCurrency =
+      rawCurrency === 'NGN' || rawCurrency === 'USD' || rawCurrency === 'GBP'
+        ? rawCurrency
+        : INITIAL_STORE_SETTINGS.currency;
+
+    const rawRates = parsed.storeSettings?.exchangeRates;
+    const safeExchangeRates = {
+      USD:
+        rawRates && Number.isFinite(Number(rawRates.USD)) && Number(rawRates.USD) > 0
+          ? Number(rawRates.USD)
+          : INITIAL_STORE_SETTINGS.exchangeRates.USD,
+      NGN:
+        rawRates && Number.isFinite(Number(rawRates.NGN)) && Number(rawRates.NGN) > 0
+          ? Number(rawRates.NGN)
+          : INITIAL_STORE_SETTINGS.exchangeRates.NGN,
+      GBP:
+        rawRates && Number.isFinite(Number(rawRates.GBP)) && Number(rawRates.GBP) > 0
+          ? Number(rawRates.GBP)
+          : INITIAL_STORE_SETTINGS.exchangeRates.GBP,
+    };
+
     return {
       products: mergedProducts,
       catalogClearedByAdmin,
-      orders: Array.isArray(parsed.orders) ? parsed.orders : INITIAL_ORDERS,
-      reviews: Array.isArray(parsed.reviews) ? parsed.reviews : [],
+      orders: Array.isArray(parsed.orders) ? safeOrders : INITIAL_ORDERS,
+      reviews: safeReviews,
       registeredUsers: Array.isArray(parsed.registeredUsers)
-        ? parsed.registeredUsers
+        ? safeUsers
         : INITIAL_REGISTERED_USERS,
-      emailCampaigns: Array.isArray(parsed.emailCampaigns) ? parsed.emailCampaigns : [],
+      emailCampaigns: safeCampaigns,
       emailRecords:
-        Array.isArray(parsed.emailRecords) && parsed.emailRecords.length > 0
-          ? parsed.emailRecords
-          : INITIAL_EMAIL_RECORDS,
-      activities: Array.isArray(parsed.activities) ? parsed.activities : INITIAL_ACTIVITIES,
-      alertLogs: Array.isArray(parsed.alertLogs) ? parsed.alertLogs : INITIAL_ALERT_LOGS,
-      notificationLogs: Array.isArray(parsed.notificationLogs) ? parsed.notificationLogs : [],
-      alertSettings: parsed.alertSettings
+        safeEmailRecords.length > 0 ? safeEmailRecords : INITIAL_EMAIL_RECORDS,
+      activities: Array.isArray(parsed.activities) ? safeActivities : INITIAL_ACTIVITIES,
+      alertLogs: Array.isArray(parsed.alertLogs) ? safeAlertLogs : INITIAL_ALERT_LOGS,
+      notificationLogs: safeNotificationLogs,
+      alertSettings: parsed.alertSettings && typeof parsed.alertSettings === 'object'
         ? {
             ...INITIAL_ALERT_SETTINGS,
             ...parsed.alertSettings,
           }
         : INITIAL_ALERT_SETTINGS,
-      storeSettings: parsed.storeSettings
+      storeSettings: parsed.storeSettings && typeof parsed.storeSettings === 'object'
         ? {
             ...INITIAL_STORE_SETTINGS,
             ...parsed.storeSettings,
-            exchangeRates: {
-              ...INITIAL_STORE_SETTINGS.exchangeRates,
-              ...(parsed.storeSettings.exchangeRates || {}),
-            },
+            currency: safeCurrency,
+            exchangeRates: safeExchangeRates,
             contact: {
               ...INITIAL_STORE_SETTINGS.contact,
-              ...(parsed.storeSettings.contact || {}),
+              ...(parsed.storeSettings.contact && typeof parsed.storeSettings.contact === 'object'
+                ? parsed.storeSettings.contact
+                : {}),
               noReply: normalizeWebsiteNoReplyConfig(
                 parsed.storeSettings.contact?.noReply ?? INITIAL_STORE_SETTINGS.contact.noReply
               ),
@@ -407,7 +480,7 @@ function loadLocalState(): PersistedState {
             payments: mergePaymentSettings(parsed.storeSettings.payments),
           }
         : INITIAL_STORE_SETTINGS,
-      cart: Array.isArray(parsed.cart) ? parsed.cart : [],
+      cart: safeCart,
     };
   } catch {
     return {
@@ -626,6 +699,7 @@ interface StoreContextValue {
     themeKey?: DailyEmailThemeKey;
     randomize?: boolean;
     editionNumber?: number;
+    productSetIndex?: number;
   }) => Promise<DailyEmailCampaign>;
   composeThreeDailyEmailsForAdmin: (options?: {
     forceNew?: boolean;
@@ -649,6 +723,10 @@ interface StoreContextValue {
   updateCampaignDraft: (
     campaignId: string,
     patch: { subject?: string; preheader?: string }
+  ) => Promise<void>;
+  rotateCampaignProductSet: (
+    campaignId: string,
+    nextSetIndex: number
   ) => Promise<void>;
   resendCampaignPreviewToAdmin: (
     campaignId: string
@@ -895,7 +973,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
             void setDoc(
               doc(db, 'users', matchedRecord.id),
               stripUndefinedDeep({
-                ...matchedRecord,
+                ...stripServerMetaFields(matchedRecord),
                 preferredCurrency: nextPreferred ?? deleteField(),
                 lastActiveAt: new Date().toISOString(),
                 serverUpdatedAt: serverTimestamp(),
@@ -1038,10 +1116,16 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       collection(db, 'products'),
       (snap) => {
         if (!snap.empty) {
-          const cloudProducts = snap.docs.map((d) => ({ ...(d.data() as Product), id: d.id }));
-          setProducts(cloudProducts);
+          const rawCloudProducts = snap.docs.map((d) => ({
+            ...stripServerMetaFields(d.data() as Product),
+            id: d.id,
+          }));
+          const reconciled = reconcileRealCatalogProducts(rawCloudProducts, INITIAL_PRODUCTS, {
+            catalogClearedByAdmin: catalogClearedRef.current,
+          });
+          setProducts(reconciled);
           setCatalogClearedByAdmin(false);
-        } else if (catalogClearedRef.current) {
+        } else if (catalogClearedRef.current || INITIAL_PRODUCTS.length === 0) {
           setProducts([]);
         }
         finishSync();
@@ -1056,7 +1140,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       doc(db, 'settings', 'store_config'),
       (snap) => {
         if (snap.exists()) {
-          const data = snap.data() as Partial<StoreSettings>;
+          const data = stripServerMetaFields(snap.data() as Partial<StoreSettings>);
           setStoreSettings((prev) => {
             const prevTime = prev.updatedAt ? Date.parse(prev.updatedAt) : 0;
             const cloudTime = data.updatedAt ? Date.parse(data.updatedAt) : 0;
@@ -1073,6 +1157,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
               contact: {
                 ...prev.contact,
                 ...(data.contact || {}),
+                noReply: normalizeWebsiteNoReplyConfig(
+                  data.contact?.noReply ?? prev.contact.noReply
+                ),
               },
               categories: data.categories
                 ? normalizeStoreCategories(data.categories, prev.categories)
@@ -1095,8 +1182,15 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       (snap) => {
         if (!snap.empty) {
           const cloudReviews = snap.docs
-            .map((d) => ({ ...(d.data() as StoreReview), id: d.id }))
-            .sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt));
+            .map((d) => ({ ...stripServerMetaFields(d.data() as StoreReview), id: d.id }))
+            .filter(
+              (r) =>
+                Boolean(r && typeof r === 'object') &&
+                (r.scope === 'store' || r.scope === 'product') &&
+                Number.isFinite(Number(r.rating)) &&
+                typeof r.comment === 'string'
+            )
+            .sort((a, b) => Date.parse(b.createdAt || '') - Date.parse(a.createdAt || ''));
           setReviews(cloudReviews);
         }
       },
@@ -1121,7 +1215,10 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       query(collection(db, 'orders'), where('userId', '==', user.uid), limit(50)),
       (snap) => {
         if (snap.empty) return;
-        const userCloudOrders = snap.docs.map((d) => ({ ...(d.data() as StoreOrder), id: d.id }));
+        const userCloudOrders = snap.docs.map((d) => ({
+          ...stripServerMetaFields(d.data() as StoreOrder),
+          id: d.id,
+        }));
         setOrders((prev) => {
           const byId = new Map<string, StoreOrder>();
           for (const ord of prev) byId.set(ord.id, ord);
@@ -1144,7 +1241,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       query(collection(db, 'orders'), orderBy('createdAt', 'desc'), limit(50)),
       (snap) => {
         if (!snap.empty) {
-          setOrders(snap.docs.map((d) => ({ ...(d.data() as StoreOrder), id: d.id })));
+          setOrders(
+            snap.docs.map((d) => ({ ...stripServerMetaFields(d.data() as StoreOrder), id: d.id }))
+          );
         }
       },
       (error) => handleFirestoreError(error, OperationType.LIST, 'orders', false)
@@ -1154,7 +1253,12 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       query(collection(db, 'activities'), orderBy('createdAt', 'desc'), limit(60)),
       (snap) => {
         if (!snap.empty) {
-          setActivities(snap.docs.map((d) => ({ ...(d.data() as StoreActivity), id: d.id })));
+          setActivities(
+            snap.docs.map((d) => ({
+              ...stripServerMetaFields(d.data() as StoreActivity),
+              id: d.id,
+            }))
+          );
         }
       },
       (error) => handleFirestoreError(error, OperationType.LIST, 'activities', false)
@@ -1164,7 +1268,12 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       query(collection(db, 'alerts'), orderBy('sentAt', 'desc'), limit(50)),
       (snap) => {
         if (!snap.empty) {
-          setAlertLogs(snap.docs.map((d) => ({ ...(d.data() as LowStockAlertLog), id: d.id })));
+          setAlertLogs(
+            snap.docs.map((d) => ({
+              ...stripServerMetaFields(d.data() as LowStockAlertLog),
+              id: d.id,
+            }))
+          );
         }
       },
       (error) => handleFirestoreError(error, OperationType.LIST, 'alerts', false)
@@ -1174,7 +1283,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       doc(db, 'settings', 'low_stock_alerts'),
       (snap) => {
         if (snap.exists()) {
-          const data = snap.data() as Partial<AlertSettings>;
+          const data = stripServerMetaFields(snap.data() as Partial<AlertSettings>);
           setAlertSettings((prev) => ({
             ...INITIAL_ALERT_SETTINGS,
             ...prev,
@@ -1190,7 +1299,10 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       (snap) => {
         if (!snap.empty) {
           setRegisteredUsers(
-            snap.docs.map((d) => ({ ...(d.data() as RegisteredUser), id: d.id }))
+            snap.docs.map((d) => ({
+              ...stripServerMetaFields(d.data() as RegisteredUser),
+              id: d.id,
+            }))
           );
         }
       },
@@ -1203,7 +1315,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         if (!snap.empty) {
           setEmailCampaigns(
             snap.docs.map((d) => {
-              const raw = d.data() as Partial<DailyEmailCampaign>;
+              const raw = stripServerMetaFields(d.data() as Partial<DailyEmailCampaign>);
               return {
                 ...(raw as DailyEmailCampaign),
                 id: d.id,
@@ -1224,7 +1336,10 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       (snap) => {
         if (!snap.empty) {
           setEmailRecords(
-            snap.docs.map((d) => ({ ...(d.data() as AdminEmailRecord), id: d.id }))
+            snap.docs.map((d) => ({
+              ...stripServerMetaFields(d.data() as AdminEmailRecord),
+              id: d.id,
+            }))
           );
         }
       },
@@ -1242,26 +1357,86 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     };
   }, [authReady, isAdminCloudSynced]);
 
+  // One-time cloud migration when verified admin connects: remove legacy SVG/architectural placeholder docs
+  // from Firestore, repair broken local seed image paths, and ensure all real everyday clothing items exist.
+  const migratedCloudRealCatalogRef = useRef(false);
+  useEffect(() => {
+    if (!authReady || !isAdminCloudSynced || migratedCloudRealCatalogRef.current) return;
+    migratedCloudRealCatalogRef.current = true;
+    void (async () => {
+      try {
+        const snap = await getDocs(collection(db, 'products'));
+        const cloudDocs = snap.empty
+          ? []
+          : snap.docs.map((d) => ({ ...(d.data() as Product), id: d.id }));
+        const fakeDocs = cloudDocs.filter((p) => isLegacyFakeSeedProduct(p));
+        const reconciled = reconcileRealCatalogProducts(cloudDocs, INITIAL_PRODUCTS, {
+          catalogClearedByAdmin: catalogClearedRef.current,
+        });
+        if (fakeDocs.length === 0 && !needsCatalogCloudSync(cloudDocs, reconciled)) {
+          return;
+        }
+
+        const batch = writeBatch(db);
+        for (const fake of fakeDocs) {
+          batch.delete(doc(db, 'products', fake.id));
+        }
+        for (const item of reconciled) {
+          batch.set(
+            doc(db, 'products', item.id),
+            stripUndefinedDeep({
+              ...item,
+              updatedAt:
+                typeof item.updatedAt === 'string' && item.updatedAt.trim()
+                  ? item.updatedAt
+                  : new Date().toISOString(),
+              serverUpdatedAt: serverTimestamp(),
+            }),
+            { merge: true }
+          );
+        }
+        await batch.commit();
+      } catch (err) {
+        handleFirestoreError(err, OperationType.WRITE, 'products', false);
+      }
+    })();
+  }, [authReady, isAdminCloudSynced]);
+
   const saveEmailRecord = useCallback(
     async (record: AdminEmailRecord) => {
-      setEmailRecords((prev) => [record, ...prev.filter((r) => r.id !== record.id)].slice(0, 120));
+      const sanitizedRecord: AdminEmailRecord = {
+        ...stripServerMetaFields(record),
+        fromEmail: (record.fromEmail || getActiveNoReplySenderEmail() || 'noreply@belvaraw.com').trim().slice(0, 254),
+        ...(record.fromName ? { fromName: record.fromName.trim().slice(0, 120) } : {}),
+        toEmail: (record.toEmail || 'rawmarket360@gmail.com').trim().slice(0, 254),
+        subject: (record.subject || 'Belvaraw Notification').trim().slice(0, 240),
+        textBody: (record.textBody || record.subject || 'Notification').slice(0, 60000),
+        ...(typeof record.htmlBody === 'string' ? { htmlBody: record.htmlBody.slice(0, 250000) } : {}),
+        createdAt:
+          typeof record.createdAt === 'string' && record.createdAt.trim()
+            ? record.createdAt.trim().slice(0, 64)
+            : new Date().toISOString(),
+      };
+      setEmailRecords((prev) =>
+        [sanitizedRecord, ...prev.filter((r) => r.id !== sanitizedRecord.id)].slice(0, 120)
+      );
       if (isAdminCloudSynced) {
         try {
           await setDoc(
-            doc(db, 'email_records', record.id),
+            doc(db, 'email_records', sanitizedRecord.id),
             stripUndefinedDeep({
-              ...record,
+              ...sanitizedRecord,
               serverCreatedAt: serverTimestamp(),
               serverUpdatedAt: serverTimestamp(),
             }),
             { merge: true }
           );
         } catch (err) {
-          handleFirestoreError(err, OperationType.CREATE, `email_records/${record.id}`, false);
+          handleFirestoreError(err, OperationType.CREATE, `email_records/${sanitizedRecord.id}`, false);
         }
       }
     },
-    [isAdminCloudSynced]
+    [getActiveNoReplySenderEmail, isAdminCloudSynced]
   );
 
   const markEmailRecordRead = useCallback(
@@ -1442,7 +1617,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         await setDoc(
           doc(db, 'products', product.id),
           stripUndefinedDeep({
-            ...product,
+            ...stripServerMetaFields(product),
             serverUpdatedAt: serverTimestamp(),
           })
         );
@@ -1649,8 +1824,10 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           displayCurrency,
           storeSettingsRef.current.exchangeRates
         );
-        const storeUrl =
-          typeof window !== 'undefined' ? `${window.location.origin}/store` : '';
+        const liveBaseUrl = resolveLiveWebsiteUrl({
+          explicitWebsiteUrl: storeSettingsRef.current.contact.websiteUrl,
+        });
+        const storeUrl = `${liveBaseUrl}/store`;
         const res = await fetch('/api/notifications/cart-added', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -2345,7 +2522,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
             await setDoc(
               doc(db, 'users', upsertedCustomer.id),
               stripUndefinedDeep({
-                ...upsertedCustomer,
+                ...stripServerMetaFields(upsertedCustomer),
                 serverUpdatedAt: serverTimestamp(),
               }),
               { merge: true }
@@ -2603,10 +2780,10 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       const taskId = startRealtimeTask(`Notifying ${recipients.length} cart shopper(s)...`);
       try {
         const rates = storeSettingsRef.current.exchangeRates;
-        const storeUrl =
-          typeof window !== 'undefined'
-            ? `${window.location.origin}/product/${encodeURIComponent(updatedProduct.id)}`
-            : '';
+        const liveBaseUrl = resolveLiveWebsiteUrl({
+          explicitWebsiteUrl: storeSettingsRef.current.contact.websiteUrl,
+        });
+        const storeUrl = `${liveBaseUrl}/product/${encodeURIComponent(updatedProduct.id)}`;
 
         const payloadRecipients = recipients.map((r) => {
           const recCurrency: StoreCurrency = r.preferredCurrency || displayCurrency;
@@ -2967,6 +3144,10 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   }, [appendActivity, dispatchAdminNotificationEmail, isAdminCloudSynced, showToast, user?.email]);
 
   const restoreStarterCatalog = useCallback(async () => {
+    if (INITIAL_PRODUCTS.length === 0) {
+      showToast('Starter catalog is cleared. Add your own products from Inventory.', 'default');
+      return;
+    }
     setCatalogClearedByAdmin(false);
     setProducts(INITIAL_PRODUCTS);
     if (isAdminCloudSynced) {
@@ -2988,8 +3169,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     }
     await appendActivity(
       'restock',
-      `Starter Catalog Restored (${INITIAL_PRODUCTS.length} Editions)`,
-      `Admin restored the ${INITIAL_PRODUCTS.length}-piece starter catalog.`,
+      `Starter Catalog Restored (${INITIAL_PRODUCTS.length} Products)`,
+      `Admin restored the ${INITIAL_PRODUCTS.length}-product starter catalog.`,
       user?.email || 'Store Admin',
       'success'
     );
@@ -3156,7 +3337,16 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           await setDoc(
             doc(db, 'settings', 'low_stock_alerts'),
             stripUndefinedDeep({
-              ...next,
+              recipientEmail: next.recipientEmail,
+              globalThreshold: next.globalThreshold,
+              autoSendEnabled: next.autoSendEnabled,
+              includeOutOfStock: next.includeOutOfStock,
+              notifyTransactions: next.notifyTransactions,
+              notifyActivities: next.notifyActivities,
+              autoReminderEnabled: next.autoReminderEnabled,
+              reminderIntervalHours: next.reminderIntervalHours,
+              digestFrequency: next.digestFrequency,
+              updatedAt: next.updatedAt,
               serverUpdatedAt: serverTimestamp(),
             })
           );
@@ -3182,7 +3372,16 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         await setDoc(
           doc(db, 'settings', 'low_stock_alerts'),
           stripUndefinedDeep({
-            ...next,
+            recipientEmail: next.recipientEmail,
+            globalThreshold: next.globalThreshold,
+            autoSendEnabled: next.autoSendEnabled,
+            includeOutOfStock: next.includeOutOfStock,
+            notifyTransactions: next.notifyTransactions,
+            notifyActivities: next.notifyActivities,
+            autoReminderEnabled: next.autoReminderEnabled,
+            reminderIntervalHours: next.reminderIntervalHours,
+            digestFrequency: next.digestFrequency,
+            updatedAt: next.updatedAt,
             serverUpdatedAt: serverTimestamp(),
           })
         );
@@ -3201,7 +3400,13 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           await setDoc(
             doc(db, 'settings', 'store_config'),
             stripUndefinedDeep({
-              ...next,
+              currency: next.currency,
+              exchangeRates: next.exchangeRates,
+              contact: next.contact,
+              payments: next.payments,
+              categories: next.categories,
+              authMethods: normalizeAuthMethodsConfig(next.authMethods),
+              updatedAt: next.updatedAt,
               serverUpdatedAt: serverTimestamp(),
             })
           );
@@ -3246,10 +3451,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       // Immediately refresh all pending branded emails so updated address, phone, or email
       // appears everywhere across the website AND every email template
       if (patch.contact || patch.currency || patch.exchangeRates) {
-        const baseUrl =
-          typeof window !== 'undefined' && window.location?.origin
-            ? window.location.origin
-            : 'https://belvaraw.com';
+        const baseUrl = resolveLiveWebsiteUrl({
+          explicitWebsiteUrl: next.contact.websiteUrl,
+        });
         const refreshed = refreshCampaignsWithStoreSettings(
           emailCampaignsRef.current,
           productsRef.current,
@@ -3260,12 +3464,12 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         if (isAdminCloudSynced) {
           for (const cmp of refreshed) {
             if (cmp.status === 'pending_authorization') {
-              const { links: _links, recipientEmails: _emails, ...firestorePayload } = cmp;
+              const { links: _links, recipientEmails: _emails, ...rawPayload } = cmp;
               try {
                 await setDoc(
                   doc(db, 'email_campaigns', cmp.id),
                   stripUndefinedDeep({
-                    ...firestorePayload,
+                    ...stripServerMetaFields(rawPayload),
                     serverUpdatedAt: serverTimestamp(),
                   }),
                   { merge: true }
@@ -3777,7 +3981,10 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         const resp = await fetch('/api/alerts/test-connection', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ recipientEmail: targetEmail }),
+          body: JSON.stringify({
+            recipientEmail: targetEmail,
+            storeContact: storeSettingsRef.current.contact,
+          }),
         });
         const data = (await resp.json().catch(() => ({}))) as {
           ok?: boolean;
@@ -3965,11 +4172,11 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     async (campaign: DailyEmailCampaign) => {
       if (!isAdminCloudSynced) return;
       try {
-        const { links: _links, recipientEmails: _emails, ...firestorePayload } = campaign;
+        const { links: _links, recipientEmails: _emails, ...rawPayload } = campaign;
         await setDoc(
           doc(db, 'email_campaigns', campaign.id),
           stripUndefinedDeep({
-            ...firestorePayload,
+            ...stripServerMetaFields(rawPayload),
             serverUpdatedAt: serverTimestamp(),
           }),
           { merge: true }
@@ -3986,6 +4193,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       themeKey?: DailyEmailThemeKey;
       randomize?: boolean;
       editionNumber?: number;
+      productSetIndex?: number;
     }): Promise<DailyEmailCampaign> => {
       const dateKey = getTodayDateKey();
       const latest = emailCampaignsRef.current[0];
@@ -3993,13 +4201,19 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       const chosenTheme =
         options?.themeKey ||
         pickDailyThemeKey(dateKey, options?.randomize ? latest?.themeKey : undefined, salt);
-      const baseUrl =
-        typeof window !== 'undefined' && window.location?.origin
-          ? window.location.origin
-          : 'https://belvaraw.com';
+      const baseUrl = resolveLiveWebsiteUrl({
+        explicitWebsiteUrl: storeSettingsRef.current.contact.websiteUrl,
+      });
 
       const todayCount = emailCampaignsRef.current.filter((c) => c.campaignDate === dateKey).length;
       const editionNumber = options?.editionNumber ?? ((todayCount % 3) + 1);
+      // Automatically rotate to the next 5-product set view each time a new email is composed
+      const nextProductSetIndex =
+        options?.productSetIndex !== undefined
+          ? options.productSetIndex
+          : latest?.productSetNumber !== undefined
+          ? latest.productSetNumber
+          : todayCount;
 
       const composed = composeDailyBrandedEmail({
         products: productsRef.current,
@@ -4007,6 +4221,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         dateKey,
         themeKey: chosenTheme,
         editionNumber,
+        productSetIndex: nextProductSetIndex,
         storeBaseUrl: baseUrl,
         salt,
       });
@@ -4017,6 +4232,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         id: `cmp-${dateKey.replace(/-/g, '')}-e${editionNumber}-${Date.now().toString(36)}`,
         campaignDate: composed.campaignDate,
         editionNumber: composed.editionNumber,
+        productSetNumber: composed.productSetNumber,
+        totalProductSets: composed.totalProductSets,
         themeKey: composed.themeKey,
         themeLabel: composed.themeLabel,
         subject: composed.subject,
@@ -4044,13 +4261,13 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       setEmailCampaigns((prev) => [finalizedCampaign, ...prev].slice(0, 30));
       await persistCampaignToCloud(finalizedCampaign);
 
-      if (options?.randomize || options?.themeKey) {
+      if (options?.randomize || options?.themeKey || options?.productSetIndex !== undefined) {
         showToast(
           recipientEmail
             ? previewResult.deliveryMode === 'smtp'
-              ? `Edition ${editionNumber}/3 (${composed.themeLabel}) delivered live to ${recipientEmail}.`
-              : `Edition ${editionNumber}/3 (${composed.themeLabel}) saved to Mail Archive. Add RESEND_API_KEY or GMAIL_APP_PASSWORD in Settings → Secrets for live inbox delivery.`
-            : `Edition ${editionNumber}/3 (${composed.themeLabel}) composed.`,
+              ? `Edition ${editionNumber}/3 · Set ${composed.productSetNumber}/${composed.totalProductSets} (${composed.themeLabel}) delivered live to ${recipientEmail}.`
+              : `Edition ${editionNumber}/3 · Set ${composed.productSetNumber}/${composed.totalProductSets} (${composed.themeLabel}) saved to Mail Archive.`
+            : `Edition ${editionNumber}/3 · Set ${composed.productSetNumber}/${composed.totalProductSets} (${composed.themeLabel}) composed.`,
           previewResult.deliveryMode === 'smtp' ? 'success' : 'warning'
         );
       }
@@ -4060,15 +4277,14 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     [persistCampaignToCloud, sendCampaignPreviewRequest, showToast]
   );
 
-  // Composes up to 3 distinct branded emails daily and sends all 3 sequentially (one after the other) to Admin
+  // Composes up to 3 distinct branded emails daily (with consecutive rotating 5-product sets) and sends all 3 sequentially to Admin
   const composeThreeDailyEmailsForAdmin = useCallback(
     async (options?: { forceNew?: boolean }): Promise<DailyEmailCampaign[]> => {
       const dateKey = getTodayDateKey();
       const existingToday = emailCampaignsRef.current.filter((c) => c.campaignDate === dateKey);
-      const baseUrl =
-        typeof window !== 'undefined' && window.location?.origin
-          ? window.location.origin
-          : 'https://belvaraw.com';
+      const baseUrl = resolveLiveWebsiteUrl({
+        explicitWebsiteUrl: storeSettingsRef.current.contact.websiteUrl,
+      });
 
       const salt = options?.forceNew ? Date.now() % 997 : 0;
       const trio = composeThreeDailyBrandedEmails({
@@ -4100,6 +4316,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           id: `cmp-${dateKey.replace(/-/g, '')}-e${composed.editionNumber}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 5)}`,
           campaignDate: composed.campaignDate,
           editionNumber: composed.editionNumber,
+          productSetNumber: composed.productSetNumber,
+          totalProductSets: composed.totalProductSets,
           themeKey: composed.themeKey,
           themeLabel: composed.themeLabel,
           subject: composed.subject,
@@ -4316,53 +4534,76 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     [appendActivity, isAdminCloudSynced, persistCampaignToCloud, saveEmailRecord, showToast, user?.email]
   );
 
-  // Automatically compose today's 3 distinct daily rebranded emails & send all 3 sequentially to Admin (on boot & every new calendar day)
+  // Automatically compose today's 3 distinct daily rebranded emails & send all 3 sequentially to Admin (verified admin session only, after initial cloud sync settles)
   useEffect(() => {
+    if (!authReady || !isAdminCloudSynced) return;
     const ensureDailyRebrandEditions = () => {
-      const today = getTodayDateKey();
-      const todayEditionsCount = emailCampaignsRef.current.filter(
-        (c) => c.campaignDate === today
-      ).length;
-      if (todayEditionsCount < 3) {
-        void composeThreeDailyEmailsForAdmin();
+      try {
+        const today = getTodayDateKey();
+        const todayEditionsCount = emailCampaignsRef.current.filter(
+          (c) => c && c.campaignDate === today
+        ).length;
+        if (todayEditionsCount < 3) {
+          void composeThreeDailyEmailsForAdmin().catch(() => {
+            // Non-blocking background daily composer
+          });
+        }
+      } catch {
+        // Non-blocking
       }
     };
 
+    let bootTimer: number | undefined;
     if (!autoDailyBootCheckedRef.current) {
       autoDailyBootCheckedRef.current = true;
-      ensureDailyRebrandEditions();
+      bootTimer = window.setTimeout(ensureDailyRebrandEditions, 2500);
     }
 
     const dailyRolloverInterval = window.setInterval(ensureDailyRebrandEditions, 5 * 60_000);
-    return () => window.clearInterval(dailyRolloverInterval);
-  }, [composeThreeDailyEmailsForAdmin]);
+    return () => {
+      if (bootTimer) window.clearTimeout(bootTimer);
+      window.clearInterval(dailyRolloverInterval);
+    };
+  }, [authReady, isAdminCloudSynced, composeThreeDailyEmailsForAdmin]);
 
-  // Automatic background reminder check for unauthorized daily branded emails
+  // Automatic background reminder check for unauthorized daily branded emails (verified admin session only)
   useEffect(() => {
-    if (alertSettings.autoReminderEnabled === false) return;
+    if (!authReady || !isAdminCloudSynced || alertSettings.autoReminderEnabled === false) return;
     const initialTimer = window.setTimeout(() => {
-      void sendPendingAuthorizationReminder({ manual: false });
-    }, 4500);
+      void sendPendingAuthorizationReminder({ manual: false }).catch(() => {
+        // Non-blocking
+      });
+    }, 5500);
     const interval = window.setInterval(() => {
-      void sendPendingAuthorizationReminder({ manual: false });
+      void sendPendingAuthorizationReminder({ manual: false }).catch(() => {
+        // Non-blocking
+      });
     }, 60_000);
     return () => {
       window.clearTimeout(initialTimer);
       window.clearInterval(interval);
     };
-  }, [alertSettings.autoReminderEnabled, alertSettings.reminderIntervalHours, sendPendingAuthorizationReminder]);
+  }, [
+    authReady,
+    isAdminCloudSynced,
+    alertSettings.autoReminderEnabled,
+    alertSettings.reminderIntervalHours,
+    sendPendingAuthorizationReminder,
+  ]);
 
   // If Admin sets or changes their notification email while today's campaigns await authorization,
   // automatically send pending previews sequentially to the updated Admin email
   useEffect(() => {
-    const newEmail = alertSettings.recipientEmail.trim();
+    if (!authReady || !isAdminCloudSynced) return;
+    const newEmail = (alertSettings.recipientEmail || '').trim();
     if (!newEmail) return;
     const today = getTodayDateKey();
     const pendingToday = emailCampaignsRef.current.filter(
       (c) =>
+        c &&
         c.campaignDate === today &&
         c.status === 'pending_authorization' &&
-        c.adminNotifiedEmail.toLowerCase() !== newEmail.toLowerCase()
+        (c.adminNotifiedEmail || '').toLowerCase() !== newEmail.toLowerCase()
     );
     if (pendingToday.length === 0) return;
     void (async () => {
@@ -4379,7 +4620,13 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         await persistCampaignToCloud(updated);
       }
     })();
-  }, [alertSettings.recipientEmail, persistCampaignToCloud, sendCampaignPreviewRequest]);
+  }, [
+    authReady,
+    isAdminCloudSynced,
+    alertSettings.recipientEmail,
+    persistCampaignToCloud,
+    sendCampaignPreviewRequest,
+  ]);
 
   const updateCampaignDraft = useCallback(
     async (campaignId: string, patch: { subject?: string; preheader?: string }) => {
@@ -4394,6 +4641,44 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       setEmailCampaigns((prev) => prev.map((c) => (c.id === campaignId ? updated : c)));
       await persistCampaignToCloud(updated);
       showToast('Daily email headline details updated.', 'success');
+    },
+    [persistCampaignToCloud, showToast]
+  );
+
+  const rotateCampaignProductSet = useCallback(
+    async (campaignId: string, nextSetIndex: number) => {
+      const target = emailCampaignsRef.current.find((c) => c.id === campaignId);
+      if (!target) return;
+      const baseUrl = resolveLiveWebsiteUrl({
+        explicitWebsiteUrl: storeSettingsRef.current.contact.websiteUrl,
+      });
+      const rebuilt = composeDailyBrandedEmail({
+        products: productsRef.current,
+        storeSettings: storeSettingsRef.current,
+        dateKey: target.campaignDate,
+        themeKey: target.themeKey,
+        editionNumber: target.editionNumber ?? 1,
+        productSetIndex: nextSetIndex,
+        storeBaseUrl: baseUrl,
+      });
+      const updated: DailyEmailCampaign = {
+        ...target,
+        productSetNumber: rebuilt.productSetNumber,
+        totalProductSets: rebuilt.totalProductSets,
+        subject: rebuilt.subject,
+        preheader: rebuilt.preheader,
+        featuredProductIds: rebuilt.featuredProductIds,
+        links: rebuilt.links,
+        linkCount: rebuilt.linkCount,
+        htmlBody: rebuilt.htmlBody,
+        textBody: rebuilt.textBody,
+      };
+      setEmailCampaigns((prev) => prev.map((c) => (c.id === campaignId ? updated : c)));
+      await persistCampaignToCloud(updated);
+      showToast(
+        `Switched email to Product Set ${rebuilt.productSetNumber} of ${rebuilt.totalProductSets} (${rebuilt.featuredProductIds.length} products).`,
+        'success'
+      );
     },
     [persistCampaignToCloud, showToast]
   );
@@ -4445,10 +4730,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       const target = emailCampaignsRef.current.find((c) => c.id === campaignId);
       if (!target) return { ok: false, error: 'Campaign not found.' };
 
-      const baseUrl =
-        typeof window !== 'undefined' && window.location?.origin
-          ? window.location.origin
-          : 'https://belvaraw.com';
+      const baseUrl = resolveLiveWebsiteUrl({
+        explicitWebsiteUrl: storeSettingsRef.current.contact.websiteUrl,
+      });
 
       const localized = composeLocalizedCampaignBatches({
         campaign: target,
@@ -4773,7 +5057,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           await setDoc(
             doc(db, 'users', userId),
             stripUndefinedDeep({
-              ...updated,
+              ...stripServerMetaFields(updated),
               preferredCurrency: preferredCurrency ?? deleteField(),
               serverUpdatedAt: serverTimestamp(),
             }),
@@ -5581,6 +5865,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     submitContactInquiry,
     sendAdminReplyEmail,
     updateCampaignDraft,
+    rotateCampaignProductSet,
     resendCampaignPreviewToAdmin,
     authorizeAndSendCampaign,
     logQuickViewActivity,

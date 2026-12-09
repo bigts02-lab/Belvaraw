@@ -41,9 +41,11 @@ export function QuickViewDrawer({
 
   useEffect(() => {
     if (!product) return;
-    const defaultColor = initialColor || product.colors[0]?.name || '';
+    const safeColors = Array.isArray(product.colors) ? product.colors : [];
+    const safeStock = product.sizeStock && typeof product.sizeStock === 'object' ? product.sizeStock : ({} as Record<SizeKey, number>);
+    const defaultColor = initialColor || safeColors[0]?.name || 'Default';
     setSelectedColor(defaultColor);
-    const firstInStock = ALL_SIZES.find((sz) => (product.sizeStock[sz] ?? 0) > 0) ?? 'S';
+    const firstInStock = ALL_SIZES.find((sz) => (safeStock[sz] ?? 0) > 0) ?? 'S';
     setSelectedSize(firstInStock);
     setQuantity(1);
     setActiveSlideIdx(0);
@@ -62,7 +64,7 @@ export function QuickViewDrawer({
   }, [product, onClose]);
 
   const activeColorIdx = useMemo(() => {
-    if (!product) return 0;
+    if (!product || !Array.isArray(product.colors)) return 0;
     const idx = product.colors.findIndex((c) => c.name === selectedColor);
     return idx >= 0 ? idx : 0;
   }, [product, selectedColor]);
@@ -80,12 +82,13 @@ export function QuickViewDrawer({
 
   if (!product) return null;
 
+  const safeColors = Array.isArray(product.colors) ? product.colors : [];
   const totalStock = calculateProductTotalStock(product.sizeStock);
-  const selectedSizeStock = product.sizeStock[selectedSize] ?? 0;
+  const selectedSizeStock = product.sizeStock?.[selectedSize] ?? 0;
   const isAllSoldOut = totalStock === 0;
   const isSizeSoldOut = selectedSizeStock === 0;
   const threshold = getEffectiveThreshold(product, alertSettings.globalThreshold);
-  const activeColorObj = product.colors[activeColorIdx] ?? product.colors[0];
+  const activeColorObj = safeColors[activeColorIdx] ?? safeColors[0] ?? { name: 'Default', hex: '#1A1A1A' };
 
   const scrollToSlide = (nextIdx: number) => {
     const bounded = Math.max(0, Math.min(slides.length - 1, nextIdx));
@@ -191,7 +194,7 @@ export function QuickViewDrawer({
             {slides.map((slide, idx) => (
               <div
                 key={slide.id}
-                className="w-[88%] sm:w-[86%] aspect-square shrink-0 snap-start bg-transparent relative overflow-hidden"
+                className="w-[84%] sm:w-[82%] aspect-[3/4] shrink-0 snap-start bg-transparent relative overflow-hidden"
               >
                 <button
                   type="button"
@@ -212,6 +215,7 @@ export function QuickViewDrawer({
                     accentHex={slide.accentHex}
                     imageSrcOverride={slide.imageUrl}
                     viewMode={slide.viewMode}
+                    fit="contain"
                   />
                 </button>
                 <span className="pointer-events-none absolute top-3 left-3 bg-white/90 px-2.5 py-1 text-[10px] font-medium tracking-[0.14em] uppercase text-[#111111]">

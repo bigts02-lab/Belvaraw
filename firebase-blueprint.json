@@ -192,6 +192,8 @@
         "recipientCount": { "type": "number" },
         "currencyBreakdown": { "type": "object" },
         "featuredProductIds": { "type": "array" },
+        "productSetNumber": { "type": "number" },
+        "totalProductSets": { "type": "number" },
         "linkCount": { "type": "number" },
         "htmlBody": { "type": "string", "maxLength": 250000 },
         "textBody": { "type": "string", "maxLength": 60000 },

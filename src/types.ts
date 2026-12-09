@@ -285,6 +285,7 @@ export interface StoreContactInfo {
   instagramHandle: string;
   twitterHandle: string;
   tiktokHandle: string;
+  websiteUrl?: string;
   noReply?: import('./utils/mailConfig').WebsiteNoReplyConfig;
 }
 
@@ -440,6 +441,8 @@ export interface DailyEmailCampaign {
   recipientEmails?: string[];
   currencyBreakdown?: Partial<Record<StoreCurrency, number>>;
   featuredProductIds: string[];
+  productSetNumber?: number;
+  totalProductSets?: number;
   linkCount: number;
   links: CampaignLinkItem[];
   htmlBody: string;

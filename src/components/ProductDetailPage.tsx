@@ -24,6 +24,7 @@ import { computeReviewStats, sanitizeOptionalProductUrl } from '../utils/reviews
 import { GarmentVisual } from './GarmentVisual';
 import { ProductCard } from './ProductCard';
 import { ReviewsSection } from './ReviewsSection';
+import { ScrollReveal } from './ScrollReveal';
 
 interface ProductDetailPageProps {
   product: Product;
@@ -143,12 +144,12 @@ export function ProductDetailPage({
 
   const handleAddToBag = () => {
     if (isSizeSoldOut) return;
-    addToCart(product, activeColorObj.name, selectedSize, quantity);
+    addToCart(product, activeColorObj?.name || 'Default', selectedSize, quantity);
   };
 
   const handleBuyItNow = () => {
     if (isSizeSoldOut) return;
-    const ok = addToCart(product, activeColorObj.name, selectedSize, quantity);
+    const ok = addToCart(product, activeColorObj?.name || 'Default', selectedSize, quantity);
     if (ok) onBuyNow();
   };
 
@@ -185,7 +186,7 @@ export function ProductDetailPage({
                 {slides.map((slide, idx) => (
                   <div
                     key={slide.id}
-                    className="w-full aspect-square shrink-0 snap-center relative"
+                    className="w-full aspect-[3/4] max-h-[580px] shrink-0 snap-center relative"
                   >
                     <button
                       type="button"
@@ -200,6 +201,7 @@ export function ProductDetailPage({
                         accentHex={slide.accentHex}
                         imageSrcOverride={slide.imageUrl}
                         viewMode={slide.viewMode}
+                        fit="contain"
                       />
                     </button>
                     <span className="pointer-events-none absolute top-4 left-4 bg-white/90 px-3 py-1 text-[10px] font-medium tracking-[0.16em] uppercase text-[#111111]">
@@ -231,7 +233,11 @@ export function ProductDetailPage({
             </div>
 
             {/* Thumbnail Strip */}
-            <div className="grid grid-cols-4 gap-3">
+            <div
+              className={`grid gap-2.5 ${
+                slides.length > 4 ? 'grid-cols-4 sm:grid-cols-7' : 'grid-cols-4'
+              }`}
+            >
               {slides.map((slide, idx) => {
                 const active = idx === activeSlideIdx;
                 return (
@@ -241,7 +247,7 @@ export function ProductDetailPage({
                     onClick={() => scrollToSlide(idx)}
                     aria-label={`Select ${slide.label}`}
                     aria-pressed={active}
-                    className={`aspect-square bg-transparent border transition-colors cursor-pointer overflow-hidden ${
+                    className={`aspect-[3/4] bg-transparent border transition-all duration-300 cursor-pointer overflow-hidden hover:-translate-y-0.5 ${
                       active ? 'border-[#111111]' : 'border-transparent hover:border-[#D4D4D4]'
                     }`}
                   >
@@ -251,6 +257,7 @@ export function ProductDetailPage({
                       accentHex={slide.accentHex}
                       imageSrcOverride={slide.imageUrl}
                       viewMode={slide.viewMode}
+                      fit="contain"
                       compact
                     />
                   </button>
@@ -472,10 +479,10 @@ export function ProductDetailPage({
                   type="button"
                   disabled={isSizeSoldOut}
                   onClick={handleAddToBag}
-                  className={`flex-1 h-12 text-xs font-medium tracking-[0.18em] uppercase transition-colors ${
+                  className={`flex-1 h-12 text-xs font-medium tracking-[0.18em] uppercase transition-all duration-300 ${
                     isSizeSoldOut
                       ? 'border border-[#D4D4D4] text-[#9A9A9A] bg-white cursor-not-allowed'
-                      : 'bg-[#111111] text-white hover:bg-[#2A2A2A] cursor-pointer'
+                      : 'rfh-btn-sheen bg-[#111111] text-white hover:bg-[#2A2A2A] hover:-translate-y-0.5 active:scale-[0.98] cursor-pointer'
                   }`}
                 >
                   {isSizeSoldOut ? 'SOLD OUT' : 'ADD TO BAG'}
@@ -486,10 +493,10 @@ export function ProductDetailPage({
                 type="button"
                 disabled={isSizeSoldOut}
                 onClick={handleBuyItNow}
-                className={`w-full h-12 border text-xs font-medium tracking-[0.18em] uppercase transition-colors ${
+                className={`w-full h-12 border text-xs font-medium tracking-[0.18em] uppercase transition-all duration-300 ${
                   isSizeSoldOut
                     ? 'border-[#E5E5E5] text-[#A3A3A3] bg-white cursor-not-allowed'
-                    : 'border-[#111111] text-[#111111] bg-white hover:bg-[#111111] hover:text-white cursor-pointer'
+                    : 'rfh-btn-sheen border-[#111111] text-[#111111] bg-white hover:bg-[#111111] hover:text-white hover:-translate-y-0.5 active:scale-[0.98] cursor-pointer'
                 }`}
               >
                 BUY IT NOW
@@ -512,78 +519,84 @@ export function ProductDetailPage({
             {/* Quiet Craftsmanship & Worldwide Shipping Notes */}
             <div className="pt-6 border-t border-[#EFEFEF] space-y-2.5 text-xs text-[#525252]">
               <p>
-                <span className="font-medium text-[#111111]">Worldwide Shipping:</span> Express tracked delivery to 190+ countries. Complimentary express shipping over {formatStorePrice(FREE_SHIPPING_THRESHOLD)}.
+                <span className="font-medium text-[#111111]">Worldwide Shipping:</span> Express tracked delivery to 190+ countries. Free express shipping over {formatStorePrice(FREE_SHIPPING_THRESHOLD)}.
               </p>
               <p>
-                <span className="font-medium text-[#111111]">Authenticity:</span> Numbered Belvaraw Raw Fashion Hub studio label · Live studio inventory tracking.
+                <span className="font-medium text-[#111111]">Quality Check:</span> Inspected before dispatch · Live store inventory tracking.
               </p>
               <p>
-                <span className="font-medium text-[#111111]">Returns:</span> 14-day unworn studio exchange &amp; return guarantee.
+                <span className="font-medium text-[#111111]">Returns:</span> 14-day unworn exchange &amp; return guarantee.
               </p>
             </div>
           </div>
         </div>
 
         {/* Product Reviews & Star Ratings */}
-        <ReviewsSection scope="product" product={product} />
+        <ScrollReveal>
+          <ReviewsSection scope="product" product={product} />
+        </ScrollReveal>
 
         {/* YOU MAY ALSO LIKE — Horizontal Sliding Product Carousel */}
-        <section
-          aria-labelledby="you-may-like-heading"
-          className="mt-20 pt-14 border-t border-[#EAEAEA]"
-        >
-          <div className="flex items-center justify-between gap-4 mb-8">
-            <div>
-              <h2
-                id="you-may-like-heading"
-                className="text-xs font-semibold tracking-[0.2em] uppercase text-[#111111]"
-              >
-                YOU MAY ALSO LIKE
-              </h2>
-              <p className="text-xs text-[#737373] mt-1">
-                Slide to explore more Belvaraw Raw Fashion Hub editions
-              </p>
-            </div>
+        {relatedProducts.length > 0 && (
+          <ScrollReveal>
+            <section
+              aria-labelledby="you-may-like-heading"
+              className="mt-20 pt-14 border-t border-[#EAEAEA]"
+            >
+              <div className="flex items-center justify-between gap-4 mb-8">
+                <div>
+                  <h2
+                    id="you-may-like-heading"
+                    className="text-xs font-semibold tracking-[0.2em] uppercase text-[#111111]"
+                  >
+                    YOU MAY ALSO LIKE
+                  </h2>
+                  <p className="text-xs text-[#737373] mt-1">
+                    Slide to browse more Belvaraw Raw Fashion Hub products
+                  </p>
+                </div>
 
-            <div className="flex items-center gap-2 shrink-0">
-              <button
-                type="button"
-                onClick={() => slideRelated(-1)}
-                aria-label="Slide related products left"
-                className="w-9 h-9 border border-[#D4D4D4] inline-flex items-center justify-center text-[#111111] hover:border-[#111111] transition-colors cursor-pointer"
-              >
-                <ChevronLeft className="w-4 h-4" />
-              </button>
-              <button
-                type="button"
-                onClick={() => slideRelated(1)}
-                aria-label="Slide related products right"
-                className="w-9 h-9 border border-[#D4D4D4] inline-flex items-center justify-center text-[#111111] hover:border-[#111111] transition-colors cursor-pointer"
-              >
-                <ChevronRight className="w-4 h-4" />
-              </button>
-            </div>
-          </div>
-
-          <div
-            ref={relatedSliderRef}
-            aria-label="You may also like horizontal product slider"
-            className="flex gap-6 overflow-x-auto no-scrollbar snap-x snap-mandatory pb-3"
-          >
-            {relatedProducts.map((rel) => (
-              <div
-                key={rel.id}
-                className="w-[78%] sm:w-[44%] lg:w-[23.5%] shrink-0 snap-start"
-              >
-                <ProductCard
-                  product={rel}
-                  onQuickView={onQuickView}
-                  onOpenProduct={onOpenProduct}
-                />
+                <div className="flex items-center gap-2 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => slideRelated(-1)}
+                    aria-label="Slide related products left"
+                    className="w-9 h-9 border border-[#D4D4D4] inline-flex items-center justify-center text-[#111111] hover:border-[#111111] transition-colors cursor-pointer"
+                  >
+                    <ChevronLeft className="w-4 h-4" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => slideRelated(1)}
+                    aria-label="Slide related products right"
+                    className="w-9 h-9 border border-[#D4D4D4] inline-flex items-center justify-center text-[#111111] hover:border-[#111111] transition-colors cursor-pointer"
+                  >
+                    <ChevronRight className="w-4 h-4" />
+                  </button>
+                </div>
               </div>
-            ))}
-          </div>
-        </section>
+
+              <div
+                ref={relatedSliderRef}
+                aria-label="You may also like horizontal product slider"
+                className="flex gap-6 overflow-x-auto no-scrollbar snap-x snap-mandatory pb-3"
+              >
+                {relatedProducts.map((rel) => (
+                  <div
+                    key={rel.id}
+                    className="w-[78%] sm:w-[44%] lg:w-[23.5%] shrink-0 snap-start"
+                  >
+                    <ProductCard
+                      product={rel}
+                      onQuickView={onQuickView}
+                      onOpenProduct={onOpenProduct}
+                    />
+                  </div>
+                ))}
+              </div>
+            </section>
+          </ScrollReveal>
+        )}
       </div>
     </main>
   );

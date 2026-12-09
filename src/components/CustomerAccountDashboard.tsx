@@ -637,7 +637,7 @@ export function CustomerAccountDashboard({
                     onClick={() => onNavigate('catalog', 'All')}
                     className="h-10 px-5 bg-[#111111] text-white text-xs font-medium tracking-[0.14em] uppercase hover:bg-[#2A2A2A] cursor-pointer"
                   >
-                    Explore Editions
+                    Browse Products
                   </button>
                   <button
                     type="button"
@@ -1257,8 +1257,8 @@ export function CustomerAccountDashboard({
                 <li className="p-3.5 border border-[#EAEAEA] bg-white flex items-start gap-2.5">
                   <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" aria-hidden="true" />
                   <span>
-                    <strong className="text-[#111111] block mb-0.5">Studio Editions &amp; Direct Replies</strong>
-                    Authorized store releases and client care replies delivered straight to your email inbox.
+                    <strong className="text-[#111111] block mb-0.5">New Arrivals &amp; Support Replies</strong>
+                    New product updates and customer support replies delivered straight to your email inbox.
                   </span>
                 </li>
               </ul>

@@ -165,6 +165,17 @@ export function matchesCatalogCategory(
     return lowerName.includes(sub.toLowerCase()) || product.collection.toLowerCase().includes(sub.toLowerCase());
   }
 
+  if (
+    selectedCategory.toLowerCase() === 'jackets' ||
+    selectedCategory.toLowerCase() === 'men jackets'
+  ) {
+    return (
+      product.category.toLowerCase() === 'outerwear' ||
+      product.collection.toLowerCase().includes('jacket') ||
+      /\bjacket\b/i.test(product.name)
+    );
+  }
+
   if (product.category.toLowerCase() === selectedCategory.toLowerCase()) return true;
   return product.collection.toLowerCase() === selectedCategory.toLowerCase();
 }

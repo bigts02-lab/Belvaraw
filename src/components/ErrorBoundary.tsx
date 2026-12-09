@@ -39,13 +39,39 @@ export class ErrorBoundary extends React.Component<
             <p className="text-sm text-[#525252] mb-6 leading-relaxed">
               {this.state.message}
             </p>
-            <button
-              type="button"
-              onClick={() => window.location.reload()}
-              className="px-6 py-3 bg-[#111111] text-white text-xs tracking-[0.14em] uppercase hover:bg-[#262626] transition-colors"
-            >
-              Reload Storefront
-            </button>
+            <div className="flex flex-col sm:flex-row items-center justify-center gap-3">
+              <button
+                type="button"
+                onClick={() => window.location.reload()}
+                className="w-full sm:w-auto px-6 py-3 bg-[#111111] text-white text-xs tracking-[0.14em] uppercase hover:bg-[#262626] transition-colors cursor-pointer"
+              >
+                Reload Storefront
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  try {
+                    const keys = [
+                      'rfh_store_state_v1',
+                      'rfh_currency_pref_v1',
+                      'rfh_liked_products_v1',
+                      'rfh_saved_shipping_v1',
+                      'rfh_saved_addresses_v1',
+                      'rfh_recent_order_ids_v1',
+                    ];
+                    for (const key of keys) {
+                      window.localStorage.removeItem(key);
+                    }
+                  } catch {
+                    // Ignore storage errors
+                  }
+                  window.location.href = '/store';
+                }}
+                className="w-full sm:w-auto px-5 py-3 border border-[#D4D4D8] text-[#111111] text-xs tracking-[0.14em] uppercase hover:border-[#111111] transition-colors cursor-pointer"
+              >
+                Reset Cache &amp; Open Store
+              </button>
+            </div>
           </div>
         </div>
       );

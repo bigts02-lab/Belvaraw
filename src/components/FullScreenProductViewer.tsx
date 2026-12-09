@@ -34,7 +34,7 @@ export function FullScreenProductViewer({
   const pointerStartRef = useRef<{ x: number; y: number } | null>(null);
 
   const activeColorIdx = useMemo(() => {
-    if (!product) return 0;
+    if (!product || !Array.isArray(product.colors)) return 0;
     const idx = product.colors.findIndex((c) => c.name === selectedColor);
     return idx >= 0 ? idx : 0;
   }, [product, selectedColor]);
@@ -59,7 +59,7 @@ export function FullScreenProductViewer({
   useEffect(() => {
     if (!product) return;
     closingRef.current = false;
-    const defaultColor = initialColor || product.colors[0]?.name || '';
+    const defaultColor = initialColor || (Array.isArray(product.colors) ? product.colors[0]?.name : '') || 'Default';
     setSelectedColor(defaultColor);
     setSamplesPanelVisible(true);
 
@@ -293,29 +293,23 @@ export function FullScreenProductViewer({
         data-testid="fullscreen-sample-scroller"
         className="w-screen h-[100dvh] overflow-y-auto no-scrollbar snap-y snap-proximity"
       >
-        {slides.map((slide, idx) => {
-          const isPhotoSlide =
-            slide.viewMode === 'campaign' ||
-            Boolean(slide.imageUrl) ||
-            product.artworkType === 'photo';
-          return (
-            <section
-              key={slide.id}
-              aria-label={`Product sample ${idx + 1} of ${slides.length}: ${slide.label}`}
-              className="w-screen h-[100dvh] snap-start flex items-center justify-center relative"
-            >
-              <GarmentVisual
-                product={product}
-                colorHex={slide.colorHex}
-                accentHex={slide.accentHex}
-                imageSrcOverride={slide.imageUrl}
-                viewMode={slide.viewMode}
-                fit={isPhotoSlide ? 'cover' : 'contain'}
-                className="w-full h-full"
-              />
-            </section>
-          );
-        })}
+        {slides.map((slide, idx) => (
+          <section
+            key={slide.id}
+            aria-label={`Product sample ${idx + 1} of ${slides.length}: ${slide.label}`}
+            className="w-screen h-[100dvh] snap-start flex items-center justify-center relative"
+          >
+            <GarmentVisual
+              product={product}
+              colorHex={slide.colorHex}
+              accentHex={slide.accentHex}
+              imageSrcOverride={slide.imageUrl}
+              viewMode={slide.viewMode}
+              fit="contain"
+              className="w-full h-full"
+            />
+          </section>
+        ))}
 
         {/* Silent Auto-Close Exit Zone Below the Last Sample */}
         <div

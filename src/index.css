@@ -296,6 +296,122 @@
   will-change: transform, opacity;
 }
 
+@keyframes rfhPageEnter {
+  0% {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes rfhHeroWordReveal {
+  0% {
+    opacity: 0;
+    transform: translateY(22px);
+    filter: blur(4px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+    filter: blur(0);
+  }
+}
+
+@keyframes rfhHeartBounce {
+  0% {
+    transform: scale(1);
+  }
+  30% {
+    transform: scale(1.32);
+  }
+  65% {
+    transform: scale(0.92);
+  }
+  100% {
+    transform: scale(1.06);
+  }
+}
+
+@keyframes rfhAmbientGlow {
+  0%, 100% {
+    opacity: 0.35;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  50% {
+    opacity: 0.6;
+    transform: translate3d(2%, -2%, 0) scale(1.06);
+  }
+}
+
+.animate-rfh-page-enter {
+  animation: rfhPageEnter 0.45s cubic-bezier(0.22, 1, 0.36, 1) both;
+  will-change: transform, opacity;
+}
+
+.animate-rfh-hero-reveal {
+  animation: rfhHeroWordReveal 0.72s cubic-bezier(0.22, 1, 0.36, 1) both;
+  will-change: transform, opacity, filter;
+}
+
+.animate-rfh-heart-bounce {
+  animation: rfhHeartBounce 0.38s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.animate-rfh-ambient-glow {
+  animation: rfhAmbientGlow 11s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+.rfh-btn-sheen {
+  position: relative;
+  overflow: hidden;
+}
+
+.rfh-btn-sheen::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  width: 45%;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(255, 255, 255, 0.38) 50%,
+    transparent 100%
+  );
+  transform: translateX(-160%) skewX(-20deg);
+  transition: transform 0.65s cubic-bezier(0.22, 1, 0.36, 1);
+  pointer-events: none;
+}
+
+.rfh-btn-sheen:hover::after {
+  transform: translateX(300%) skewX(-20deg);
+}
+
+.rfh-link-underline {
+  position: relative;
+}
+
+.rfh-link-underline::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  bottom: -2px;
+  width: 100%;
+  height: 1px;
+  background-color: currentColor;
+  transform: scaleX(0);
+  transform-origin: right;
+  transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.rfh-link-underline:hover::after {
+  transform: scaleX(1);
+  transform-origin: left;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .animate-rfh-kenburns,
   .animate-rfh-fade-up,
@@ -310,8 +426,16 @@
   .animate-rfh-loading-sweep,
   .animate-rfh-shimmer::after,
   .animate-rfh-cart-pop,
-  .animate-rfh-check-pop {
+  .animate-rfh-check-pop,
+  .animate-rfh-page-enter,
+  .animate-rfh-hero-reveal,
+  .animate-rfh-heart-bounce,
+  .animate-rfh-ambient-glow,
+  .rfh-scroll-reveal {
     animation: none !important;
+    transition: none !important;
+    opacity: 1 !important;
+    transform: none !important;
   }
 }
 

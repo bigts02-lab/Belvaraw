@@ -290,7 +290,7 @@ export function AdminInventoryPanel() {
             className="h-9 px-3.5 bg-[#1D4ED8] text-white text-xs sm:text-sm font-semibold hover:bg-[#1E40AF] transition-colors inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
           >
             <Plus className="w-3.5 h-3.5" aria-hidden="true" />
-            <span>Add Edition</span>
+            <span>Add Product</span>
           </button>
         </div>
       </div>
@@ -342,7 +342,7 @@ export function AdminInventoryPanel() {
             <table className="w-full text-left border-collapse min-w-[780px]">
           <thead>
             <tr className="border-b border-[#E2E8F0] bg-[#F8FAFC] text-xs font-semibold text-[#475569]">
-              <th className="py-3.5 px-5">Edition &amp; SKU</th>
+              <th className="py-3.5 px-5">Product &amp; SKU</th>
               <th className="py-3.5 px-4">Category</th>
               <th className="py-3.5 px-4 text-right">Price</th>
               <th className="py-3.5 px-4 text-right">Units Sold</th>
@@ -360,7 +360,7 @@ export function AdminInventoryPanel() {
                     No products in your store catalog
                   </p>
                   <p className="text-sm text-[#475569] max-w-md mx-auto">
-                    All store products have been cleared. You can publish a fresh product edition or restore the starter catalog anytime.
+                    All store products have been cleared. You can add a new product or restore the starter catalog anytime.
                   </p>
                   <div className="flex flex-wrap items-center justify-center gap-3 pt-1">
                     <button
@@ -376,7 +376,7 @@ export function AdminInventoryPanel() {
                       onClick={() => setShowCreateModal(true)}
                       className="h-10 px-4 rounded-md bg-[#1D4ED8] text-white text-sm font-medium hover:bg-[#1E40AF] cursor-pointer"
                     >
-                      Add Edition
+                      Add Product
                     </button>
                     <button
                       type="button"
@@ -830,10 +830,10 @@ export function AdminInventoryPanel() {
           <div className="bg-white border border-[#E2E8F0] p-6 flex flex-col justify-between gap-4">
             <div>
               <h2 className="font-display text-base font-bold text-[#0A0A0A]">
-                Publish New Storefront Edition
+                Add New Store Product
               </h2>
               <p className="text-sm text-[#475569] mt-1">
-                Create a new garment, bag, shoe, or accessory listing with custom SKU, pricing, colorway, and size stock.
+                Create a new clothing, bag, shoe, or accessory listing with custom SKU, pricing, color, and size stock.
               </p>
             </div>
             <div>
@@ -843,7 +843,7 @@ export function AdminInventoryPanel() {
                 className="h-10 px-4 bg-[#1D4ED8] text-white text-sm font-semibold hover:bg-[#1E40AF] inline-flex items-center gap-2 cursor-pointer"
               >
                 <Plus className="w-4 h-4" aria-hidden="true" />
-                Add New Edition
+                Add New Product
               </button>
             </div>
           </div>
@@ -920,7 +920,7 @@ export function AdminInventoryPanel() {
           className="fixed inset-0 z-50 flex items-center justify-center p-4"
           role="dialog"
           aria-modal="true"
-          aria-label="Publish new product edition"
+          aria-label="Add new store product"
         >
           <div
             className="fixed inset-0 bg-black/45"
@@ -934,7 +934,7 @@ export function AdminInventoryPanel() {
           >
             <div className="flex items-center justify-between pb-3 border-b border-[#E2E8F0]">
               <h3 className="font-display text-lg font-semibold text-[#0A0A0A]">
-                Publish New Storefront Edition
+                Add New Store Product
               </h3>
               <button
                 type="button"

@@ -11,38 +11,38 @@ interface FrontPageProps {
 
 const DESIGN_SLIDES = [
   {
-    id: 'edition-26',
+    id: 'new-arrivals',
     chapter: '01',
-    title: 'EDITION 26',
-    headline: 'Belvaraw Silhouettes. Uncompromising Craft.',
-    subtitle: 'Architectural knitwear, embossed calfskin, luxury bags & footwear crafted in small runs.',
+    title: 'NEW ARRIVALS',
+    headline: 'Quality Clothes, Leather Bags & Everyday Footwear.',
+    subtitle: 'Well-made hoodies, tailored knitwear, genuine leather bags, and comfortable shoes shipped worldwide.',
     image: STOREFRONT_DESIGN_IMAGES.heroAtelier,
     ctaCategory: 'All',
   },
   {
-    id: 'luxury-bags',
+    id: 'leather-bags',
     chapter: '02',
-    title: 'LUXURY BAGS',
-    headline: 'Structured Leather. Elevated Carry.',
-    subtitle: 'Crocodile-embossed totes and architectural weekender duffles engineered in Italian calfskin.',
+    title: 'LEATHER BAGS',
+    headline: 'Durable Leather Bags Built for Daily Use.',
+    subtitle: 'Structured work totes and roomy weekend travel bags made from genuine pebbled leather.',
     image: STOREFRONT_DESIGN_IMAGES.editorialBags,
     ctaCategory: 'Bags',
   },
   {
-    id: 'footwear-runway',
+    id: 'footwear',
     chapter: '03',
     title: 'SHOES & BOOTS',
-    headline: 'Sculpted Grounding. City Motion.',
-    subtitle: 'Hand-lasted combat boots and bone-and-charcoal studio runners built for everyday statement.',
+    headline: 'Comfortable Boots & Clean Everyday Sneakers.',
+    subtitle: 'Lace-up leather combat boots and low-top sneakers designed for all-day comfort and long wear.',
     image: STOREFRONT_DESIGN_IMAGES.editorialBoots,
     ctaCategory: 'Shoes',
   },
   {
-    id: 'croc-outerwear',
+    id: 'outerwear',
     chapter: '04',
-    title: 'ATELIER LEATHER',
-    headline: 'Embossed Textures. Sculpted Form.',
-    subtitle: 'Heavyweight crocodile-grain outerwear engineered for global streetwear collectors.',
+    title: 'OUTERWEAR',
+    headline: 'Leather & Denim Jackets Made to Last.',
+    subtitle: 'Heavyweight zip jackets and vintage-wash denim layers you can wear in any season.',
     image: STOREFRONT_DESIGN_IMAGES.heroRunwayDark,
     ctaCategory: 'Outerwear',
   },
@@ -50,8 +50,8 @@ const DESIGN_SLIDES = [
     id: 'tracksuits',
     chapter: '05',
     title: 'TRACKSUITS',
-    headline: 'Technical Motion. Elevated Cut.',
-    subtitle: 'Paneled technical nylon and sculpted jacquard silhouettes built for effortless presence.',
+    headline: 'Relaxed Matching Sets for Everyday Wear.',
+    subtitle: 'Soft fleece and lightweight woven tracksuits made for travel, errands, and casual days.',
     image: STOREFRONT_DESIGN_IMAGES.heroBoutique,
     ctaCategory: 'Tracksuits',
   },
@@ -76,7 +76,7 @@ export function FrontPage({ onEnterStore, onNavigate }: FrontPageProps) {
   return (
     <div className="min-h-screen w-full bg-[#0B0B0B] text-white flex flex-col relative overflow-hidden">
       {/* Continuously Rotating Full-Bleed Campaign Designs */}
-      <div className="absolute inset-0 overflow-hidden">
+      <div className="absolute inset-0 overflow-hidden pointer-events-none">
         {DESIGN_SLIDES.map((slide, idx) => {
           const isCurrent = idx === activeIdx;
           return (
@@ -99,6 +99,15 @@ export function FrontPage({ onEnterStore, onNavigate }: FrontPageProps) {
             </div>
           );
         })}
+        {/* Subtle sweeping ambient sheen across hero */}
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-y-0 -left-1/3 z-[2] w-1/3 bg-gradient-to-r from-transparent via-white/18 to-transparent animate-rfh-sheen"
+        />
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute -bottom-24 -left-24 z-[2] w-[520px] h-[520px] rounded-full bg-white/8 blur-3xl animate-rfh-ambient-glow"
+        />
         <div
           className="absolute inset-0 z-[2] bg-gradient-to-t from-black/88 via-black/42 to-black/52 pointer-events-none"
           aria-hidden="true"
@@ -106,7 +115,7 @@ export function FrontPage({ onEnterStore, onNavigate }: FrontPageProps) {
       </div>
 
       {/* Minimal Top Bar — NO Admin button unless signed in as verified admin */}
-      <header className="relative z-10 w-full max-w-[1440px] mx-auto px-4 sm:px-10 h-20 flex items-center justify-between gap-3 sm:gap-6">
+      <header className="relative z-10 w-full max-w-[1440px] mx-auto px-4 sm:px-10 h-20 flex items-center justify-between gap-3 sm:gap-6 animate-rfh-fade-in">
         <div className="flex items-center gap-3 min-w-0">
           <span className="font-display text-[11px] sm:text-sm md:text-base font-bold tracking-[0.14em] sm:tracking-[0.24em] uppercase text-white truncate">
             BELVARAW RAW FASHION HUB
@@ -121,14 +130,14 @@ export function FrontPage({ onEnterStore, onNavigate }: FrontPageProps) {
           <button
             type="button"
             onClick={() => onNavigate('catalog', 'All')}
-            className="hover:text-white transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            className="rfh-link-underline hover:text-white transition-colors whitespace-nowrap shrink-0 cursor-pointer"
           >
             All Products
           </button>
           <button
             type="button"
             onClick={onEnterStore}
-            className="hover:text-white transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            className="rfh-link-underline hover:text-white transition-colors whitespace-nowrap shrink-0 cursor-pointer"
           >
             Store
           </button>
@@ -145,41 +154,86 @@ export function FrontPage({ onEnterStore, onNavigate }: FrontPageProps) {
       </header>
 
       {/* Main Editorial Hero Content */}
-      <main className="relative z-10 flex-1 max-w-[1440px] w-full mx-auto px-5 sm:px-10 flex flex-col justify-end pb-5 sm:pb-7">
+      <main className="relative z-10 flex-1 max-w-[1440px] w-full mx-auto px-5 sm:px-10 flex flex-col justify-end pb-7 sm:pb-10">
         <div className="max-w-3xl">
-          <div key={activeSlide.id} className="animate-rfh-fade-up">
-            <p className="text-[11px] font-medium tracking-[0.28em] uppercase text-white/80 mb-3">
+          <div key={activeSlide.id}>
+            <p className="text-[11px] font-medium tracking-[0.28em] uppercase text-white/80 mb-3 animate-rfh-fade-up">
               BELVARAW RAW FASHION HUB · {activeSlide.title} · {displayCurrency}
             </p>
             <h1
-              className="font-display text-4xl sm:text-6xl lg:text-[68px] font-semibold tracking-[-0.025em] leading-[1.03] text-white"
-              style={{ textWrap: 'balance' }}
+              className="font-display text-4xl sm:text-6xl lg:text-[68px] font-semibold tracking-[-0.025em] leading-[1.03] text-white animate-rfh-hero-reveal"
+              style={{ textWrap: 'balance', animationDelay: '70ms' }}
             >
               {activeSlide.headline}
             </h1>
-            <p className="mt-4 text-sm sm:text-base text-white/80 max-w-xl leading-relaxed">
+            <p
+              className="mt-4 text-sm sm:text-base text-white/80 max-w-xl leading-relaxed animate-rfh-fade-up"
+              style={{ animationDelay: '150ms' }}
+            >
               {activeSlide.subtitle}
             </p>
           </div>
 
-          <div className="mt-7 flex flex-wrap items-center gap-3.5">
+          <div
+            className="mt-7 flex flex-wrap items-center gap-3.5 animate-rfh-fade-up"
+            style={{ animationDelay: '220ms' }}
+          >
             <button
               type="button"
               onClick={onEnterStore}
-              className="inline-flex items-center gap-3 px-7 sm:px-8 py-3.5 sm:py-4 bg-white text-[#111111] text-xs font-semibold tracking-[0.2em] uppercase hover:bg-[#EAEAEA] active:scale-[0.98] transition-all cursor-pointer"
+              className="group rfh-btn-sheen inline-flex items-center gap-3 px-7 sm:px-8 py-3.5 sm:py-4 bg-white text-[#111111] text-xs font-semibold tracking-[0.2em] uppercase hover:bg-[#F3F3F3] hover:-translate-y-0.5 active:scale-[0.98] transition-all duration-300 cursor-pointer"
             >
               <span>Enter Storefront</span>
-              <ArrowRight className="w-4 h-4" aria-hidden="true" />
+              <ArrowRight
+                className="w-4 h-4 transition-transform duration-300 group-hover:translate-x-1"
+                aria-hidden="true"
+              />
             </button>
 
             <button
               type="button"
               onClick={() => onNavigate('catalog', activeSlide.ctaCategory)}
-              className="inline-flex items-center gap-2 px-6 py-3.5 sm:py-4 border border-white/50 text-white text-xs font-medium tracking-[0.18em] uppercase hover:bg-white/10 active:scale-[0.98] transition-all cursor-pointer"
+              className="group inline-flex items-center gap-2 px-6 py-3.5 sm:py-4 border border-white/50 text-white text-xs font-medium tracking-[0.18em] uppercase hover:bg-white/12 hover:border-white hover:-translate-y-0.5 active:scale-[0.98] transition-all duration-300 cursor-pointer"
             >
               <span>Explore {activeSlide.title}</span>
-              <ArrowUpRight className="w-3.5 h-3.5" aria-hidden="true" />
+              <ArrowUpRight
+                className="w-3.5 h-3.5 transition-transform duration-300 group-hover:translate-x-0.5 group-hover:-translate-y-0.5"
+                aria-hidden="true"
+              />
             </button>
+          </div>
+
+          {/* Animated Slide Chapter Progress Strip */}
+          <div className="mt-9 grid grid-cols-5 gap-2.5 sm:gap-4 max-w-xl">
+            {DESIGN_SLIDES.map((slide, idx) => {
+              const isCurrent = idx === activeIdx;
+              return (
+                <button
+                  key={slide.id}
+                  type="button"
+                  onClick={() => setActiveIdx(idx)}
+                  aria-label={`View slide ${slide.chapter}: ${slide.title}`}
+                  aria-current={isCurrent ? 'true' : undefined}
+                  className="text-left group cursor-pointer focus:outline-none py-1"
+                >
+                  <span
+                    className={`block text-[10px] font-medium tracking-[0.16em] uppercase mb-1.5 truncate transition-colors duration-300 ${
+                      isCurrent ? 'text-white' : 'text-white/45 group-hover:text-white/80'
+                    }`}
+                  >
+                    {slide.chapter}
+                  </span>
+                  <div className="h-[2px] w-full bg-white/25 overflow-hidden">
+                    {isCurrent && (
+                      <div
+                        key={`front-progress-${slide.id}-${activeIdx}`}
+                        className="h-full w-full bg-white animate-rfh-progress"
+                      />
+                    )}
+                  </div>
+                </button>
+              );
+            })}
           </div>
         </div>
       </main>

@@ -366,7 +366,7 @@ export function BagAndCheckoutDrawer({
                     Your Bag Is Empty
                   </p>
                   <p className="text-sm text-[#525252] max-w-xs mb-6">
-                    Explore our current editions or build a matching lookbook set from the storefront.
+                    Browse our current products or shop matching outfit sets on the storefront.
                   </p>
                   <button
                     type="button"

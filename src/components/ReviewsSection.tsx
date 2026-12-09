@@ -302,7 +302,7 @@ export function ReviewsSection({ scope, product }: ReviewsSectionProps) {
                 onChange={(e) => setComment(e.target.value)}
                 placeholder={
                   scope === 'product'
-                    ? 'Share details about the silhouette, material weight, sizing, or delivery...'
+                    ? 'Share details about the fit, fabric quality, sizing, or delivery...'
                     : 'Share your experience shopping with Belvaraw Raw Fashion Hub...'
                 }
                 className="w-full p-3 border border-[#D4D4D4] text-sm text-[#111111] placeholder:text-[#A3A3A3] focus:outline-none focus:border-[#111111] resize-none"

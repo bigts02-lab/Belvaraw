@@ -260,3 +260,55 @@ export function appendNoReplyNoticeHtml(html: string, config: WebsiteNoReplyConf
   }
   return `${html}\n${noticeBlock}`;
 }
+
+const DEFAULT_FALLBACK_WEBSITE_URL = 'https://belvaraw.com';
+
+export function sanitizeWebsiteUrl(raw: string | undefined | null): string {
+  const trimmed = String(raw ?? '').trim();
+  if (!trimmed) return '';
+  if (/^MY_APP_URL$/i.test(trimmed) || /^https?:\/\/(localhost:0|example\.com)$/i.test(trimmed)) {
+    return '';
+  }
+  const withProtocol = /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`;
+  try {
+    const parsed = new URL(withProtocol);
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return '';
+    return parsed.origin;
+  } catch {
+    return '';
+  }
+}
+
+/**
+ * Resolves the live storefront website URL automatically across AI Studio, Lovable (*.lovable.app),
+ * and custom production domains. Priority:
+ * 1) Admin-pinned custom Website URL (if set)
+ * 2) Explicit runtime/request origin (e.g. window.location.origin or server request host)
+ * 3) Configured environment URL (VITE_SITE_URL / APP_URL)
+ * 4) Safe fallback (https://belvaraw.com)
+ */
+export function resolveLiveWebsiteUrl(options?: {
+  explicitWebsiteUrl?: string | null;
+  runtimeOrigin?: string | null;
+  envUrl?: string | null;
+}): string {
+  const fromExplicit = sanitizeWebsiteUrl(options?.explicitWebsiteUrl);
+  if (fromExplicit) return fromExplicit;
+
+  const browserOrigin =
+    typeof window !== 'undefined' && window.location?.origin ? window.location.origin : '';
+  const fromRuntime = sanitizeWebsiteUrl(options?.runtimeOrigin || browserOrigin);
+  if (fromRuntime) return fromRuntime;
+
+  const viteSiteUrl =
+    typeof import.meta !== 'undefined' &&
+    typeof (import.meta as unknown as { env?: Record<string, string | undefined> }).env?.VITE_SITE_URL ===
+      'string'
+      ? (import.meta as unknown as { env?: Record<string, string | undefined> }).env?.VITE_SITE_URL
+      : '';
+  const fromEnv = sanitizeWebsiteUrl(options?.envUrl || viteSiteUrl);
+  if (fromEnv) return fromEnv;
+
+  return DEFAULT_FALLBACK_WEBSITE_URL;
+}
+
