@@ -4,6 +4,7 @@ import {
   ChevronRight,
   LogIn,
   LogOut,
+  Map as MapIcon,
   Menu,
   PackageSearch,
   RotateCcw,
@@ -11,6 +12,7 @@ import {
   ShieldCheck,
   ShoppingBag,
   SlidersHorizontal,
+  Star,
   User as UserIcon,
   UserPlus,
   X,
@@ -19,9 +21,19 @@ import { useStore, type VisitorCurrencyPreference } from '../context/StoreContex
 import { getDepartmentForCategory } from '../utils/catalogFilter';
 import { calculateCartTotals, CURRENCY_META } from '../utils/inventoryLogic';
 import type { InfoPageSlug } from '../utils/infoPages';
+import { isStoreReviewsEnabled } from '../utils/sitemap';
 import type { AuthModalMode } from './AuthModal';
 
-export type AppView = 'front' | 'home' | 'catalog' | 'product' | 'info' | 'account' | 'admin';
+export type AppView =
+  | 'front'
+  | 'home'
+  | 'catalog'
+  | 'product'
+  | 'reviews'
+  | 'sitemap'
+  | 'info'
+  | 'account'
+  | 'admin';
 export type CatalogAvailabilityFilter = 'all' | 'in_stock' | 'sold_out';
 export type CatalogSortOption = 'featured' | 'price_asc' | 'price_desc';
 
@@ -143,6 +155,7 @@ export function Navbar({
   }, [menuOpen, onMenuOpenChange]);
 
   const activeDepartment = getDepartmentForCategory(activeCategory, storeSettings.categories);
+  const storeReviewsEnabled = isStoreReviewsEnabled(storeSettings.storeReviewsEnabled);
 
   // Notice: Admin link ONLY appears after verified admin signs in; Front Page link is hidden.
   const navItems: Array<{ label: string; view: AppView; category?: string }> = [
@@ -153,12 +166,14 @@ export function Navbar({
     { label: 'Bags', view: 'catalog', category: 'Bags' },
     { label: 'Shoes', view: 'catalog', category: 'Shoes' },
     { label: 'Accessories', view: 'catalog', category: 'Accessories' },
+    ...(storeReviewsEnabled ? [{ label: 'Reviews', view: 'reviews' as AppView }] : []),
     ...(isAdminCloudSynced ? [{ label: 'Admin', view: 'admin' as AppView }] : []),
   ];
 
   const isActive = (item: (typeof navItems)[number]) => {
     if (item.view === 'admin') return currentView === 'admin';
     if (item.view === 'home') return currentView === 'home';
+    if (item.view === 'reviews') return currentView === 'reviews';
     if (currentView !== 'catalog') return false;
     if (item.category === 'All') return activeCategory === 'All';
     return activeDepartment === item.category;
@@ -432,6 +447,30 @@ export function Navbar({
                         <ChevronRight className="w-3.5 h-3.5 opacity-60 shrink-0" aria-hidden="true" />
                       </button>
                     ))}
+                    {storeReviewsEnabled && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onMenuOpenChange(false);
+                          onNavigate('reviews');
+                        }}
+                        className="w-full flex items-center justify-between py-2.5 px-3 text-xs tracking-[0.06em] text-[#3F3F46] hover:text-[#111111] hover:bg-[#F6F6F6] transition-colors cursor-pointer text-left"
+                      >
+                        <span>Store Reviews</span>
+                        <ChevronRight className="w-3.5 h-3.5 opacity-60 shrink-0" aria-hidden="true" />
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onMenuOpenChange(false);
+                        onNavigate('sitemap');
+                      }}
+                      className="w-full flex items-center justify-between py-2.5 px-3 text-xs tracking-[0.06em] text-[#3F3F46] hover:text-[#111111] hover:bg-[#F6F6F6] transition-colors cursor-pointer text-left"
+                    >
+                      <span>Complete Site Map</span>
+                      <ChevronRight className="w-3.5 h-3.5 opacity-60 shrink-0" aria-hidden="true" />
+                    </button>
                   </nav>
                 </div>
               ) : (
@@ -667,6 +706,48 @@ export function Navbar({
                       <span className="inline-flex items-center gap-2.5">
                         <PackageSearch className="w-4 h-4 shrink-0 text-[#525252]" aria-hidden="true" />
                         <span>Track Your Order</span>
+                      </span>
+                      <ChevronRight className="w-4 h-4 opacity-60 shrink-0" aria-hidden="true" />
+                    </button>
+
+                    {storeReviewsEnabled && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onNavigate('reviews');
+                          onMenuOpenChange(false);
+                        }}
+                        data-testid="menu-store-reviews-link"
+                        className={`w-full flex items-center justify-between py-2.5 px-3 text-xs tracking-[0.14em] uppercase transition-colors cursor-pointer ${
+                          currentView === 'reviews'
+                            ? 'bg-[#111111] text-white font-semibold'
+                            : 'text-[#111111] hover:bg-[#F6F6F6]'
+                        }`}
+                      >
+                        <span className="inline-flex items-center gap-2.5">
+                          <Star className="w-4 h-4 shrink-0" aria-hidden="true" />
+                          <span>Store Reviews</span>
+                        </span>
+                        <ChevronRight className="w-4 h-4 opacity-60 shrink-0" aria-hidden="true" />
+                      </button>
+                    )}
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onNavigate('sitemap');
+                        onMenuOpenChange(false);
+                      }}
+                      data-testid="menu-sitemap-link"
+                      className={`w-full flex items-center justify-between py-2.5 px-3 text-xs tracking-[0.14em] uppercase transition-colors cursor-pointer ${
+                        currentView === 'sitemap'
+                          ? 'bg-[#111111] text-white font-semibold'
+                          : 'text-[#111111] hover:bg-[#F6F6F6]'
+                      }`}
+                    >
+                      <span className="inline-flex items-center gap-2.5">
+                        <MapIcon className="w-4 h-4 shrink-0" aria-hidden="true" />
+                        <span>Site Map</span>
                       </span>
                       <ChevronRight className="w-4 h-4 opacity-60 shrink-0" aria-hidden="true" />
                     </button>

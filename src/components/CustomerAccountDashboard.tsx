@@ -37,9 +37,11 @@ import {
   ORDER_STATUS_PROGRESS_STEPS,
 } from '../utils/customerAccountLogic';
 import { CURRENCY_META, getPaymentMethodLabel } from '../utils/inventoryLogic';
+import type { InfoPageSlug } from '../utils/infoPages';
 import type { AuthModalMode } from './AuthModal';
 import { GarmentVisual } from './GarmentVisual';
 import type { AppView } from './Navbar';
+import { PageConnectStrip } from './PageConnectStrip';
 import { TwoStepDeleteModal } from './TwoStepDeleteModal';
 import { WorldwideAddressInput } from './WorldwideAddressInput';
 
@@ -50,6 +52,7 @@ interface CustomerAccountDashboardProps {
   onNavigate: (view: AppView, category?: string) => void;
   onOpenAuth: (mode?: AuthModalMode) => void;
   onOpenTrackOrder: (trackingCode?: string) => void;
+  onOpenInfoPage: (page: InfoPageSlug, trackingCode?: string) => void;
   onOpenBag: () => void;
 }
 
@@ -89,6 +92,7 @@ export function CustomerAccountDashboard({
   onNavigate,
   onOpenAuth,
   onOpenTrackOrder,
+  onOpenInfoPage,
   onOpenBag,
 }: CustomerAccountDashboardProps) {
   const {
@@ -361,17 +365,31 @@ export function CustomerAccountDashboard({
       <div className="border-b border-[#EAEAEA] bg-[#FAFAFA]">
         <div className="max-w-[1440px] mx-auto px-4 sm:px-8 py-8 flex flex-col lg:flex-row lg:items-end justify-between gap-6">
           <div className="space-y-2">
-            <div className="flex items-center gap-2 text-[11px] tracking-[0.16em] uppercase text-[#737373]">
-              <button
-                type="button"
-                onClick={() => onNavigate('home')}
-                className="hover:text-[#111111] cursor-pointer"
+            <nav aria-label="Breadcrumb" className="flex items-center gap-2 text-[11px] tracking-[0.16em] uppercase text-[#737373]">
+              <a
+                href="/"
+                onClick={(e) => {
+                  e.preventDefault();
+                  onNavigate('front');
+                }}
+                className="hover:text-[#111111] transition-colors"
+              >
+                Home
+              </a>
+              <span aria-hidden="true">/</span>
+              <a
+                href="/store"
+                onClick={(e) => {
+                  e.preventDefault();
+                  onNavigate('home');
+                }}
+                className="hover:text-[#111111] transition-colors"
               >
                 Storefront
-              </button>
+              </a>
               <span aria-hidden="true">/</span>
               <span className="text-[#111111] font-medium">My Account</span>
-            </div>
+            </nav>
             <h1 className="font-display text-2xl sm:text-3xl font-semibold tracking-[-0.02em] text-[#111111]">
               {user ? `Welcome, ${user.displayName || 'Belvaraw Member'}` : 'Customer Account Dashboard'}
             </h1>
@@ -1376,6 +1394,11 @@ export function CustomerAccountDashboard({
           await deleteSavedAddress(pendingDeleteAddress.id);
           setPendingDeleteAddress(null);
         }}
+      />
+      <PageConnectStrip
+        currentPageKey="account"
+        onNavigate={onNavigate}
+        onOpenInfoPage={onOpenInfoPage}
       />
     </main>
   );

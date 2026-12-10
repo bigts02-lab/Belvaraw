@@ -21,7 +21,9 @@ import {
   lookupOrderByTracking,
 } from '../utils/inventoryLogic';
 import { INFO_PAGES, type InfoPageSlug } from '../utils/infoPages';
+import { isStoreReviewsEnabled } from '../utils/sitemap';
 import type { AppView } from './Navbar';
+import { PageConnectStrip } from './PageConnectStrip';
 
 interface InfoPageViewProps {
   page: InfoPageSlug;
@@ -62,6 +64,7 @@ export function InfoPageView({
   const { storeSettings, displayCurrency, orders, formatStorePrice, submitContactInquiry } =
     useStore();
   const { contact } = storeSettings;
+  const storeReviewsEnabled = isStoreReviewsEnabled(storeSettings.storeReviewsEnabled);
 
   // Order tracking page state
   const [trackingQuery, setTrackingQuery] = useState(initialTrackingQuery);
@@ -242,17 +245,31 @@ export function InfoPageView({
       <div className="border-b border-[#EFEFEF] bg-[#FAFAFA]">
         <div className="max-w-[1440px] mx-auto px-4 sm:px-8 py-6 sm:py-8 flex flex-wrap items-center justify-between gap-4">
           <div className="space-y-1.5">
-            <div className="flex items-center gap-2 text-[11px] tracking-[0.16em] uppercase text-[#737373]">
-              <button
-                type="button"
-                onClick={() => onNavigate('home')}
-                className="hover:text-[#111111] cursor-pointer"
+            <nav aria-label="Breadcrumb" className="flex items-center gap-2 text-[11px] tracking-[0.16em] uppercase text-[#737373]">
+              <a
+                href="/"
+                onClick={(e) => {
+                  e.preventDefault();
+                  onNavigate('front');
+                }}
+                className="hover:text-[#111111] transition-colors"
+              >
+                Home
+              </a>
+              <span aria-hidden="true">/</span>
+              <a
+                href="/store"
+                onClick={(e) => {
+                  e.preventDefault();
+                  onNavigate('home');
+                }}
+                className="hover:text-[#111111] transition-colors"
               >
                 Store
-              </button>
-              <span>/</span>
+              </a>
+              <span aria-hidden="true">/</span>
               <span className="text-[#111111] font-medium">{currentMeta.label}</span>
-            </div>
+            </nav>
             <p className="text-xs text-[#666666]">
               Belvaraw Raw Fashion Hub · Client Services &amp; Brand Directory
             </p>
@@ -300,6 +317,56 @@ export function InfoPageView({
               </nav>
             </div>
           ))}
+
+          <div className="space-y-2.5 pt-4 border-t border-[#EFEFEF]">
+            <p className="text-[10px] font-semibold tracking-[0.2em] uppercase text-[#737373]">
+              Store Directory
+            </p>
+            <nav aria-label="Store directory links" className="flex flex-col space-y-1">
+              <a
+                href="/catalog"
+                onClick={(e) => {
+                  e.preventDefault();
+                  onNavigate('catalog', 'All');
+                }}
+                className="text-left py-2 px-3 text-xs tracking-[0.06em] border-l-2 border-transparent text-[#525252] hover:text-[#111111] hover:bg-[#FAFAFA] transition-colors"
+              >
+                All Products
+              </a>
+              {storeReviewsEnabled && (
+                <a
+                  href="/reviews"
+                  onClick={(e) => {
+                    e.preventDefault();
+                    onNavigate('reviews');
+                  }}
+                  className="text-left py-2 px-3 text-xs tracking-[0.06em] border-l-2 border-transparent text-[#525252] hover:text-[#111111] hover:bg-[#FAFAFA] transition-colors"
+                >
+                  Store Reviews
+                </a>
+              )}
+              <a
+                href="/account"
+                onClick={(e) => {
+                  e.preventDefault();
+                  onNavigate('account');
+                }}
+                className="text-left py-2 px-3 text-xs tracking-[0.06em] border-l-2 border-transparent text-[#525252] hover:text-[#111111] hover:bg-[#FAFAFA] transition-colors"
+              >
+                My Account
+              </a>
+              <a
+                href="/sitemap"
+                onClick={(e) => {
+                  e.preventDefault();
+                  onNavigate('sitemap');
+                }}
+                className="text-left py-2 px-3 text-xs tracking-[0.06em] border-l-2 border-transparent text-[#111111] font-medium hover:bg-[#FAFAFA] transition-colors"
+              >
+                Complete Site Map
+              </a>
+            </nav>
+          </div>
         </aside>
 
         {/* Right Full Page Content */}
@@ -794,6 +861,12 @@ export function InfoPageView({
           )}
         </article>
       </div>
+
+      <PageConnectStrip
+        currentPageKey={page}
+        onNavigate={onNavigate}
+        onOpenInfoPage={onSelectPage}
+      />
     </main>
   );
 }

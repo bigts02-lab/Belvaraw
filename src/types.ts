@@ -336,6 +336,7 @@ export interface StoreSettings {
   payments: PaymentSettings;
   categories: StoreCategoryItem[];
   authMethods?: AuthMethodsConfig;
+  storeReviewsEnabled?: boolean;
   updatedAt: string;
 }
 

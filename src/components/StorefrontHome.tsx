@@ -1,12 +1,15 @@
-import React, { useEffect, useRef, useState } from 'react';
-import { ArrowRight, ChevronLeft, ChevronRight } from 'lucide-react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { ArrowRight, ChevronLeft, ChevronRight, Star } from 'lucide-react';
 import { STOREFRONT_DESIGN_IMAGES } from '../data/catalog';
 import { useStore } from '../context/StoreContext';
 import { useScrollAutoIndex } from '../hooks/useScrollAutoIndex';
 import type { Product } from '../types';
+import type { InfoPageSlug } from '../utils/infoPages';
+import { computeReviewStats } from '../utils/reviewsLogic';
+import { isStoreReviewsEnabled } from '../utils/sitemap';
 import { ComboBuilderSection } from './ComboBuilderSection';
+import { PageConnectStrip } from './PageConnectStrip';
 import { ProductCard } from './ProductCard';
-import { ReviewsSection } from './ReviewsSection';
 import { ScrollCrossfadeImageStack } from './ScrollCrossfadeImageStack';
 import { ScrollReveal } from './ScrollReveal';
 import type { AppView } from './Navbar';
@@ -15,6 +18,7 @@ interface StorefrontHomeProps {
   onQuickView: (product: Product, preferredColor?: string) => void;
   onOpenProduct: (product: Product, preferredColor?: string) => void;
   onNavigate: (view: AppView, category?: string) => void;
+  onOpenInfoPage: (page: InfoPageSlug, trackingCode?: string) => void;
   onComboAdded: () => void;
 }
 
@@ -223,12 +227,19 @@ export function StorefrontHome({
   onQuickView,
   onOpenProduct,
   onNavigate,
+  onOpenInfoPage,
   onComboAdded,
 }: StorefrontHomeProps) {
-  const { products } = useStore();
+  const { products, reviews, storeSettings } = useStore();
   const [heroIndex, setHeroIndex] = useState(0);
   const [stripOffset, setStripOffset] = useState(0);
   const [visibleFeaturedCount, setVisibleFeaturedCount] = useState(FEATURED_STEP);
+
+  const storeReviewsEnabled = isStoreReviewsEnabled(storeSettings.storeReviewsEnabled);
+  const storeReviewStats = useMemo(
+    () => computeReviewStats(reviews.filter((r) => r.scope === 'store')),
+    [reviews]
+  );
 
   const newDropsSliderRef = useRef<HTMLDivElement | null>(null);
   const bagsShoesSliderRef = useRef<HTMLDivElement | null>(null);
@@ -936,10 +947,68 @@ export function StorefrontHome({
         </section>
       )}
 
-      {/* 9. STORE CLIENT REVIEWS & STAR RATINGS */}
-      <ScrollReveal>
-        <ReviewsSection scope="store" />
-      </ScrollReveal>
+      {/* 9. DEDICATED STORE REVIEWS CALLOUT (Only visible when enabled by Admin) */}
+      {storeReviewsEnabled && (
+        <section
+          aria-labelledby="store-reviews-callout-heading"
+          data-testid="home-store-reviews-callout"
+          className="border-t border-[#EFEFEF] bg-white"
+        >
+          <div className="max-w-[1440px] mx-auto px-4 sm:px-8 py-12 sm:py-16 flex flex-col md:flex-row md:items-center justify-between gap-6">
+            <div className="space-y-2 max-w-xl">
+              <p className="text-[10px] font-semibold tracking-[0.24em] uppercase text-[#737373]">
+                VERIFIED CLIENT FEEDBACK
+              </p>
+              <h2
+                id="store-reviews-callout-heading"
+                className="font-display text-xl sm:text-2xl font-semibold tracking-[-0.015em] text-[#111111]"
+              >
+                Read &amp; Share Belvaraw Store Reviews
+              </h2>
+              <p className="text-xs sm:text-sm text-[#525252] leading-relaxed">
+                {storeReviewStats.count > 0 ? (
+                  <span className="inline-flex flex-wrap items-center gap-1.5">
+                    <Star
+                      className="w-3.5 h-3.5 fill-[#111111] text-[#111111] inline-block"
+                      aria-hidden="true"
+                    />
+                    <strong className="text-[#111111] tabular-nums">
+                      {storeReviewStats.averageRating.toFixed(1)} / 5
+                    </strong>
+                    <span>
+                      from {storeReviewStats.count}{' '}
+                      {storeReviewStats.count === 1 ? 'store review' : 'store reviews'} on our
+                      dedicated Store Reviews page.
+                    </span>
+                  </span>
+                ) : (
+                  'Visit our dedicated Store Reviews page to read shopping experiences or share your own rating of Belvaraw Raw Fashion Hub.'
+                )}
+              </p>
+            </div>
+
+            <a
+              href="/reviews"
+              onClick={(e) => {
+                e.preventDefault();
+                onNavigate('reviews');
+              }}
+              data-testid="home-open-store-reviews-link"
+              className="inline-flex items-center justify-center gap-2.5 h-11 px-7 bg-[#111111] text-white text-xs font-medium tracking-[0.18em] uppercase hover:bg-[#2A2A2A] transition-colors whitespace-nowrap shrink-0 self-start md:self-auto"
+            >
+              <span>Visit Store Reviews Page</span>
+              <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
+            </a>
+          </div>
+        </section>
+      )}
+
+      {/* 10. CONNECTED SITE NAVIGATION STRIP */}
+      <PageConnectStrip
+        currentPageKey="home"
+        onNavigate={onNavigate}
+        onOpenInfoPage={onOpenInfoPage}
+      />
     </main>
   );
 }

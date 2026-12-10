@@ -20,8 +20,12 @@ import {
   getEffectiveThreshold,
   getRelatedProducts,
 } from '../utils/inventoryLogic';
+import type { InfoPageSlug } from '../utils/infoPages';
 import { computeReviewStats, sanitizeOptionalProductUrl } from '../utils/reviewsLogic';
+import { getCatalogPath } from '../utils/sitemap';
 import { GarmentVisual } from './GarmentVisual';
+import type { AppView } from './Navbar';
+import { PageConnectStrip } from './PageConnectStrip';
 import { ProductCard } from './ProductCard';
 import { ReviewsSection } from './ReviewsSection';
 import { ScrollReveal } from './ScrollReveal';
@@ -34,6 +38,8 @@ interface ProductDetailPageProps {
   onQuickView: (product: Product, preferredColor?: string) => void;
   onOpenProduct: (product: Product, preferredColor?: string) => void;
   onExpandProduct?: (product: Product, preferredColor?: string, slideIndex?: number) => void;
+  onNavigate: (view: AppView, category?: string) => void;
+  onOpenInfoPage: (page: InfoPageSlug, trackingCode?: string) => void;
 }
 
 export function ProductDetailPage({
@@ -44,6 +50,8 @@ export function ProductDetailPage({
   onQuickView,
   onOpenProduct,
   onExpandProduct,
+  onNavigate,
+  onOpenInfoPage,
 }: ProductDetailPageProps) {
   const {
     products,
@@ -167,9 +175,45 @@ export function ProductDetailPage({
             <span>Back</span>
           </button>
 
-          <p className="text-[11px] tracking-[0.12em] uppercase text-[#737373] truncate">
-            Belvaraw Raw Fashion Hub / {product.category} / <span className="text-[#111111]">{product.name}</span>
-          </p>
+          <nav
+            aria-label="Breadcrumb"
+            className="flex items-center gap-1.5 text-[11px] tracking-[0.12em] uppercase text-[#737373] truncate"
+          >
+            <a
+              href="/"
+              onClick={(e) => {
+                e.preventDefault();
+                onNavigate('front');
+              }}
+              className="hover:text-[#111111] transition-colors shrink-0"
+            >
+              Home
+            </a>
+            <span aria-hidden="true">/</span>
+            <a
+              href="/store"
+              onClick={(e) => {
+                e.preventDefault();
+                onNavigate('home');
+              }}
+              className="hover:text-[#111111] transition-colors shrink-0"
+            >
+              Store
+            </a>
+            <span aria-hidden="true">/</span>
+            <a
+              href={getCatalogPath(product.category)}
+              onClick={(e) => {
+                e.preventDefault();
+                onNavigate('catalog', product.category);
+              }}
+              className="hover:text-[#111111] transition-colors shrink-0"
+            >
+              {product.category}
+            </a>
+            <span aria-hidden="true">/</span>
+            <span className="text-[#111111] truncate">{product.name}</span>
+          </nav>
         </div>
 
         {/* Contiguous 2-Column PDP Split: Gallery Left + Sticky Purchase Module Right */}
@@ -383,16 +427,29 @@ export function ProductDetailPage({
 
             {/* Size Selection */}
             <div data-testid="pdp-size-selector">
-              <div className="flex items-center justify-between text-xs tracking-[0.12em] uppercase mb-3">
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs tracking-[0.12em] uppercase mb-3">
                 <div>
                   <span className="font-semibold text-[#111111]">SIZE:</span>{' '}
                   <span className="text-[#525252]">{selectedSize}</span>
                 </div>
-                <span className="text-[11px] text-[#737373] tabular-nums">
-                  {isSizeSoldOut
-                    ? `Size ${selectedSize} sold out`
-                    : `${selectedSizeStock} left in ${selectedSize}`}
-                </span>
+                <div className="flex items-center gap-3">
+                  <span className="text-[11px] text-[#737373] tabular-nums">
+                    {isSizeSoldOut
+                      ? `Size ${selectedSize} sold out`
+                      : `${selectedSizeStock} left in ${selectedSize}`}
+                  </span>
+                  <a
+                    href="/size-guide"
+                    onClick={(e) => {
+                      e.preventDefault();
+                      onOpenInfoPage('size-guide');
+                    }}
+                    data-testid="pdp-size-guide-link"
+                    className="text-[11px] text-[#111111] underline underline-offset-4 hover:text-[#525252] transition-colors"
+                  >
+                    Size &amp; Fit Guide
+                  </a>
+                </div>
               </div>
 
               <div
@@ -516,16 +573,46 @@ export function ProductDetailPage({
               )}
             </div>
 
-            {/* Quiet Craftsmanship & Worldwide Shipping Notes */}
+            {/* Quiet Craftsmanship & Worldwide Shipping Notes with Direct Policy Links */}
             <div className="pt-6 border-t border-[#EFEFEF] space-y-2.5 text-xs text-[#525252]">
               <p>
-                <span className="font-medium text-[#111111]">Worldwide Shipping:</span> Express tracked delivery to 190+ countries. Free express shipping over {formatStorePrice(FREE_SHIPPING_THRESHOLD)}.
+                <a
+                  href="/shipping"
+                  onClick={(e) => {
+                    e.preventDefault();
+                    onOpenInfoPage('shipping');
+                  }}
+                  className="font-medium text-[#111111] underline underline-offset-4 hover:text-[#525252]"
+                >
+                  Worldwide Shipping
+                </a>
+                : Express tracked delivery to 190+ countries. Free express shipping over {formatStorePrice(FREE_SHIPPING_THRESHOLD)}.
               </p>
               <p>
-                <span className="font-medium text-[#111111]">Quality Check:</span> Inspected before dispatch · Live store inventory tracking.
+                <a
+                  href="/authenticity"
+                  onClick={(e) => {
+                    e.preventDefault();
+                    onOpenInfoPage('authenticity');
+                  }}
+                  className="font-medium text-[#111111] underline underline-offset-4 hover:text-[#525252]"
+                >
+                  Quality &amp; Garment Care
+                </a>
+                : Inspected before dispatch · Live store inventory tracking.
               </p>
               <p>
-                <span className="font-medium text-[#111111]">Returns:</span> 14-day unworn exchange &amp; return guarantee.
+                <a
+                  href="/returns"
+                  onClick={(e) => {
+                    e.preventDefault();
+                    onOpenInfoPage('returns');
+                  }}
+                  className="font-medium text-[#111111] underline underline-offset-4 hover:text-[#525252]"
+                >
+                  Returns Policy
+                </a>
+                : 14-day unworn exchange &amp; return guarantee.
               </p>
             </div>
           </div>
@@ -598,6 +685,12 @@ export function ProductDetailPage({
           </ScrollReveal>
         )}
       </div>
+
+      <PageConnectStrip
+        currentPageKey="product"
+        onNavigate={onNavigate}
+        onOpenInfoPage={onOpenInfoPage}
+      />
     </main>
   );
 }

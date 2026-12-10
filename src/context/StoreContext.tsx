@@ -477,6 +477,10 @@ function loadLocalState(): PersistedState {
             },
             categories: mergedCategories,
             authMethods: normalizeAuthMethodsConfig(parsed.storeSettings.authMethods),
+            storeReviewsEnabled:
+              typeof parsed.storeSettings.storeReviewsEnabled === 'boolean'
+                ? parsed.storeSettings.storeReviewsEnabled
+                : true,
             payments: mergePaymentSettings(parsed.storeSettings.payments),
           }
         : INITIAL_STORE_SETTINGS,
@@ -540,9 +544,11 @@ export interface NewProductInput {
   description: string;
   colorName: string;
   colorHex: string;
+  accentHex?: string;
   lowStockThreshold: number;
   initialSizeStock: Record<SizeKey, number>;
   images?: string[];
+  featured?: boolean;
   externalProductUrl?: string;
 }
 
@@ -627,6 +633,7 @@ interface StoreContextValue {
     exchangeRates?: Partial<StoreSettings['exchangeRates']>;
     contact?: Partial<StoreSettings['contact']>;
     authMethods?: Partial<AuthMethodsConfig>;
+    storeReviewsEnabled?: boolean;
   }) => Promise<void>;
   updateAuthMethodEnabled: (
     method: AuthMethodKey,
@@ -1167,6 +1174,10 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
               authMethods: data.authMethods
                 ? normalizeAuthMethodsConfig(data.authMethods)
                 : normalizeAuthMethodsConfig(prev.authMethods),
+              storeReviewsEnabled:
+                typeof data.storeReviewsEnabled === 'boolean'
+                  ? data.storeReviewsEnabled
+                  : prev.storeReviewsEnabled !== false,
               payments: data.payments ? mergePaymentSettings(data.payments) : prev.payments,
             };
           });
@@ -3013,17 +3024,17 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     const cleanImages = (input.images || [])
       .filter((u) => isAllowedProductImageSrc(u))
       .map((u) => u.trim())
-      .slice(0, 6);
+      .slice(0, 10);
     const linkCheck = sanitizeOptionalProductUrl(input.externalProductUrl);
     return {
       id,
-      sku: input.sku.trim().toUpperCase(),
-      name: input.name.trim().toUpperCase(),
-      category: input.category,
-      collection: input.collection.trim() || 'Signature 26',
-      price: Number(input.price),
-      costPrice: Number(input.costPrice),
-      description: input.description.trim(),
+      sku: input.sku.trim().toUpperCase().slice(0, 64),
+      name: input.name.trim().toUpperCase().slice(0, 160),
+      category: input.category.trim().slice(0, 48),
+      collection: (input.collection.trim() || 'Signature 26').slice(0, 80),
+      price: Math.max(0, Math.min(1_000_000, Number(input.price))),
+      costPrice: Math.max(0, Math.min(1_000_000, Number(input.costPrice))),
+      description: input.description.trim().slice(0, 1200),
       artworkType:
         cleanImages.length > 0
           ? 'photo'
@@ -3035,14 +3046,20 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           ? 'female_top'
           : 'checkered_tee',
       images: cleanImages,
-      colors: [{ name: input.colorName.trim() || 'Obsidian', hex: input.colorHex || '#141414', accentHex: '#F4F4F5' }],
+      colors: [
+        {
+          name: (input.colorName.trim() || 'Obsidian').slice(0, 48),
+          hex: input.colorHex || '#141414',
+          accentHex: input.accentHex || '#F4F4F5',
+        },
+      ],
       sizes: ALL_SIZES,
       sizeStock: input.initialSizeStock,
       lowStockThreshold: input.lowStockThreshold,
-      featured: true,
+      featured: input.featured ?? true,
       unitsSold: 0,
       likesCount: 0,
-      ...(linkCheck.ok && linkCheck.url ? { externalProductUrl: linkCheck.url } : {}),
+      ...(linkCheck.ok && linkCheck.url ? { externalProductUrl: linkCheck.url.slice(0, 500) } : {}),
       updatedAt: new Date().toISOString(),
     };
   }, []);
@@ -3406,6 +3423,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
               payments: next.payments,
               categories: next.categories,
               authMethods: normalizeAuthMethodsConfig(next.authMethods),
+              storeReviewsEnabled: next.storeReviewsEnabled !== false,
               updatedAt: next.updatedAt,
               serverUpdatedAt: serverTimestamp(),
             })
@@ -3424,6 +3442,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       exchangeRates?: Partial<StoreSettings['exchangeRates']>;
       contact?: Partial<StoreSettings['contact']>;
       authMethods?: Partial<AuthMethodsConfig>;
+      storeReviewsEnabled?: boolean;
     }) => {
       const current = storeSettingsRef.current;
       const next: StoreSettings = {
@@ -3443,6 +3462,10 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
               ...patch.authMethods,
             })
           : normalizeAuthMethodsConfig(current.authMethods),
+        storeReviewsEnabled:
+          typeof patch.storeReviewsEnabled === 'boolean'
+            ? patch.storeReviewsEnabled
+            : current.storeReviewsEnabled !== false,
         payments: current.payments,
         updatedAt: new Date().toISOString(),
       };

@@ -1,8 +1,9 @@
 import React, { useMemo, useState } from 'react';
-import { Heart, MapPin, Plus, Search, Sparkles, Star, Trash2 } from 'lucide-react';
+import { ExternalLink, Eye, EyeOff, Heart, MapPin, Plus, Search, Sparkles, Star, Trash2 } from 'lucide-react';
 import { useStore } from '../context/StoreContext';
 import type { ReviewScope, StoreReview } from '../types';
 import { formatReviewDateTime } from '../utils/reviewsLogic';
+import { isStoreReviewsEnabled } from '../utils/sitemap';
 import { GarmentVisual } from './GarmentVisual';
 import { TwoStepDeleteModal } from './TwoStepDeleteModal';
 
@@ -15,10 +16,16 @@ function toLocalDateTimeInputValue(date: Date): string {
   )}:${pad(date.getMinutes())}`;
 }
 
-export function AdminReviewsPanel() {
+interface AdminReviewsPanelProps {
+  onOpenStoreReviewsPage?: () => void;
+}
+
+export function AdminReviewsPanel({ onOpenStoreReviewsPage }: AdminReviewsPanelProps) {
   const {
     products,
     reviews,
+    storeSettings,
+    updateStoreSettings,
     addReview,
     adminGenerateReviews,
     deleteReview,
@@ -27,6 +34,22 @@ export function AdminReviewsPanel() {
   } = useStore();
 
   const [sectionTab, setSectionTab] = useState<'reviews' | 'likes'>('reviews');
+  const [togglingStoreReviews, setTogglingStoreReviews] = useState(false);
+
+  const storeReviewsEnabled = isStoreReviewsEnabled(storeSettings.storeReviewsEnabled);
+  const storeReviewCount = useMemo(
+    () => reviews.filter((r) => r.scope === 'store').length,
+    [reviews]
+  );
+
+  const handleToggleStoreReviewsVisibility = async () => {
+    setTogglingStoreReviews(true);
+    try {
+      await updateStoreSettings({ storeReviewsEnabled: !storeReviewsEnabled });
+    } finally {
+      setTogglingStoreReviews(false);
+    }
+  };
 
   // Auto-Generator State
   const [genScope, setGenScope] = useState<ReviewScope>('store');
@@ -209,8 +232,71 @@ export function AdminReviewsPanel() {
         </div>
 
         <p className="text-xs text-[#475569]">
-          Published reviews appear on the storefront identically to registered customer reviews with date, time, and location.
+          Store reviews live on their own dedicated <span className="font-mono text-[#0A0A0A]">/reviews</span> page, separate from product page reviews.
         </p>
+      </div>
+
+      {/* Store Reviews Display Enable / Disable Control */}
+      <div
+        data-testid="admin-store-reviews-visibility-card"
+        className="bg-white border border-[#E2E8F0] p-5 sm:p-6 flex flex-col lg:flex-row lg:items-center justify-between gap-4"
+      >
+        <div className="space-y-1.5 max-w-2xl">
+          <div className="flex flex-wrap items-center gap-2.5">
+            {storeReviewsEnabled ? (
+              <Eye className="w-4 h-4 text-[#0A0A0A]" aria-hidden="true" />
+            ) : (
+              <EyeOff className="w-4 h-4 text-[#64748B]" aria-hidden="true" />
+            )}
+            <h2 className="font-display text-sm sm:text-base font-semibold text-[#0A0A0A]">
+              Store Reviews Page Display
+            </h2>
+            <span
+              data-testid="admin-store-reviews-status"
+              className={`text-[11px] font-semibold uppercase tracking-[0.1em] ${
+                storeReviewsEnabled ? 'text-emerald-700' : 'text-[#64748B]'
+              }`}
+            >
+              · {storeReviewsEnabled ? 'Enabled & Visible' : 'Hidden from Website'}
+            </span>
+          </div>
+          <p className="text-xs text-[#475569] leading-relaxed">
+            Control whether customers can access and read the separate Store Reviews page (<span className="font-mono">/reviews</span>) and see Store Reviews links in navigation, footer, and the Site Map. Currently {storeReviewCount} store {storeReviewCount === 1 ? 'review' : 'reviews'} published.
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-3 shrink-0">
+          {onOpenStoreReviewsPage && (
+            <button
+              type="button"
+              onClick={onOpenStoreReviewsPage}
+              className="h-10 px-4 border border-[#CBD5E1] bg-white text-xs font-semibold uppercase tracking-[0.12em] text-[#0A0A0A] hover:border-[#0A0A0A] inline-flex items-center gap-1.5 cursor-pointer"
+            >
+              <span>Open /reviews Page</span>
+              <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
+            </button>
+          )}
+
+          <button
+            type="button"
+            role="switch"
+            aria-checked={storeReviewsEnabled}
+            disabled={togglingStoreReviews}
+            data-testid="admin-toggle-store-reviews-btn"
+            onClick={handleToggleStoreReviewsVisibility}
+            className={`h-10 px-5 text-xs font-semibold uppercase tracking-[0.14em] transition-colors cursor-pointer disabled:opacity-50 ${
+              storeReviewsEnabled
+                ? 'bg-[#0A0A0A] text-white hover:bg-[#262626]'
+                : 'bg-[#1D4ED8] text-white hover:bg-[#1E40AF]'
+            }`}
+          >
+            {togglingStoreReviews
+              ? 'Updating...'
+              : storeReviewsEnabled
+                ? 'Disable Store Reviews'
+                : 'Enable & Display Store Reviews'}
+          </button>
+        </div>
       </div>
 
       {sectionTab === 'reviews' ? (

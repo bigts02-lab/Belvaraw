@@ -128,6 +128,7 @@
         "payments": { "type": "object" },
         "categories": { "type": "array" },
         "authMethods": { "type": "object" },
+        "storeReviewsEnabled": { "type": "boolean" },
         "updatedAt": { "type": "string", "maxLength": 64 },
         "serverUpdatedAt": { "type": "string", "format": "date-time" }
       },

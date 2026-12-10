@@ -19,8 +19,10 @@ import { OrderConfirmationPopup } from './components/OrderConfirmationPopup';
 import { ProductDetailPage } from './components/ProductDetailPage';
 import { QuickViewDrawer } from './components/QuickViewDrawer';
 import { RealtimeLoadingBar } from './components/RealtimeLoadingBar';
+import { SitemapPage } from './components/SitemapPage';
 import { StoreFooter } from './components/StoreFooter';
 import { StorefrontHome } from './components/StorefrontHome';
+import { StoreReviewsPage } from './components/StoreReviewsPage';
 import { StoreProvider, useStore } from './context/StoreContext';
 import type { Product } from './types';
 import {
@@ -28,6 +30,7 @@ import {
   resolveInfoPageFromPath,
   type InfoPageSlug,
 } from './utils/infoPages';
+import { getCatalogPath, isReviewsPath, isSitemapPath } from './utils/sitemap';
 
 interface ResolvedRoute {
   view: AppView;
@@ -51,6 +54,12 @@ function resolveInitialRoute(): ResolvedRoute {
   const matchedInfo = resolveInfoPageFromPath(lowerPath);
   if (matchedInfo) {
     return { view: 'info', category: 'All', productId: null, skuParam: null, infoPage: matchedInfo };
+  }
+  if (isSitemapPath(lowerPath)) {
+    return { view: 'sitemap', category: 'All', productId: null, skuParam: null, infoPage: null };
+  }
+  if (isReviewsPath(lowerPath)) {
+    return { view: 'reviews', category: 'All', productId: null, skuParam: null, infoPage: null };
   }
   if (lowerPath.startsWith('/admin')) {
     return { view: 'admin', category: 'All', productId: null, skuParam: null, infoPage: null };
@@ -201,13 +210,16 @@ function RawFashionHubShell() {
   const handleNavigate = (view: AppView, category?: string) => {
     setPendingSkuParam(null);
     setCurrentView(view);
+    const nextCategory = category ?? activeCategory;
     if (category) setActiveCategory(category);
 
     let targetPath = '/store';
     if (view === 'front') targetPath = '/';
     else if (view === 'admin') targetPath = '/admin';
     else if (view === 'account') targetPath = '/account';
-    else if (view === 'catalog') targetPath = '/catalog';
+    else if (view === 'reviews') targetPath = '/reviews';
+    else if (view === 'sitemap') targetPath = '/sitemap';
+    else if (view === 'catalog') targetPath = getCatalogPath(nextCategory);
     else if (view === 'info') targetPath = getInfoPagePath(activeInfoPage);
     else if (view === 'product' && selectedProductId) {
       targetPath = `/product/${encodeURIComponent(selectedProductId)}`;
@@ -283,11 +295,14 @@ function RawFashionHubShell() {
         <AdminDashboard
           onReturnToStore={() => handleNavigate('home')}
           onOpenAuth={handleOpenAuth}
+          onOpenStoreReviewsPage={() => handleNavigate('reviews')}
+          onOpenProduct={handleOpenProduct}
         />
       ) : currentView === 'front' ? (
         <FrontPage
           onEnterStore={() => handleNavigate('home')}
           onNavigate={handleNavigate}
+          onOpenInfoPage={handleOpenInfoPage}
         />
       ) : (
         <>
@@ -318,7 +333,19 @@ function RawFashionHubShell() {
                 onQuickView={handleOpenQuickView}
                 onOpenProduct={handleOpenProduct}
                 onNavigate={handleNavigate}
+                onOpenInfoPage={handleOpenInfoPage}
                 onComboAdded={() => handleOpenBag(false)}
+              />
+            ) : currentView === 'reviews' ? (
+              <StoreReviewsPage
+                onNavigate={handleNavigate}
+                onOpenInfoPage={handleOpenInfoPage}
+              />
+            ) : currentView === 'sitemap' ? (
+              <SitemapPage
+                onNavigate={handleNavigate}
+                onOpenInfoPage={handleOpenInfoPage}
+                onOpenProduct={handleOpenProduct}
               />
             ) : currentView === 'product' && activeFullProduct ? (
               <ProductDetailPage
@@ -329,6 +356,8 @@ function RawFashionHubShell() {
                 onQuickView={handleOpenQuickView}
                 onOpenProduct={handleOpenProduct}
                 onExpandProduct={handleExpandProduct}
+                onNavigate={handleNavigate}
+                onOpenInfoPage={handleOpenInfoPage}
               />
             ) : currentView === 'account' ? (
               <CustomerAccountDashboard
@@ -336,6 +365,7 @@ function RawFashionHubShell() {
                 onNavigate={handleNavigate}
                 onOpenAuth={handleOpenAuth}
                 onOpenTrackOrder={(code) => handleOpenInfoPage('track-order', code)}
+                onOpenInfoPage={handleOpenInfoPage}
                 onOpenBag={() => handleOpenBag(false)}
               />
             ) : currentView === 'info' ? (
@@ -355,11 +385,13 @@ function RawFashionHubShell() {
                 onOpenMenu={() => setMenuOpen(true)}
                 onQuickView={handleOpenQuickView}
                 onOpenProduct={handleOpenProduct}
+                onNavigate={handleNavigate}
+                onOpenInfoPage={handleOpenInfoPage}
               />
             )}
           </div>
 
-          {currentView !== 'product' && !bagOpen && (
+          {!bagOpen && (
             <StoreFooter
               onNavigate={handleNavigate}
               onOpenInfoPage={handleOpenInfoPage}

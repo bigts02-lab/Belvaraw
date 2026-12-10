@@ -2,11 +2,14 @@ import React, { useEffect, useState } from 'react';
 import { ArrowRight, ArrowUpRight, Globe } from 'lucide-react';
 import { STOREFRONT_DESIGN_IMAGES } from '../data/catalog';
 import { useStore } from '../context/StoreContext';
+import type { InfoPageSlug } from '../utils/infoPages';
+import { getCatalogPath, isStoreReviewsEnabled } from '../utils/sitemap';
 import type { AppView } from './Navbar';
 
 interface FrontPageProps {
   onEnterStore: () => void;
   onNavigate: (view: AppView, category?: string) => void;
+  onOpenInfoPage: (page: InfoPageSlug) => void;
 }
 
 const DESIGN_SLIDES = [
@@ -59,9 +62,10 @@ const DESIGN_SLIDES = [
 
 const SLIDE_INTERVAL_MS = 8500;
 
-export function FrontPage({ onEnterStore, onNavigate }: FrontPageProps) {
-  const { isAdminCloudSynced, displayCurrency } = useStore();
+export function FrontPage({ onEnterStore, onNavigate, onOpenInfoPage }: FrontPageProps) {
+  const { isAdminCloudSynced, displayCurrency, storeSettings } = useStore();
   const [activeIdx, setActiveIdx] = useState(0);
+  const storeReviewsEnabled = isStoreReviewsEnabled(storeSettings.storeReviewsEnabled);
 
   // Continuously rotate through designs automatically at a calm editorial pace
   useEffect(() => {
@@ -237,6 +241,118 @@ export function FrontPage({ onEnterStore, onNavigate }: FrontPageProps) {
           </div>
         </div>
       </main>
+
+      {/* Bottom Connected Directory Bar */}
+      <footer className="relative z-10 w-full border-t border-white/15 bg-black/45 backdrop-blur-sm">
+        <div className="max-w-[1440px] mx-auto px-5 sm:px-10 py-3.5 flex flex-wrap items-center justify-between gap-x-6 gap-y-2 text-[11px] tracking-[0.14em] uppercase text-white/75">
+          <nav aria-label="Explore Belvaraw pages" className="flex flex-wrap items-center gap-x-5 gap-y-1.5">
+            <a
+              href="/store"
+              onClick={(e) => {
+                e.preventDefault();
+                onEnterStore();
+              }}
+              className="hover:text-white transition-colors whitespace-nowrap"
+            >
+              Store
+            </a>
+            <a
+              href="/catalog"
+              onClick={(e) => {
+                e.preventDefault();
+                onNavigate('catalog', 'All');
+              }}
+              className="hover:text-white transition-colors whitespace-nowrap"
+            >
+              All Products
+            </a>
+            <a
+              href={getCatalogPath('Men')}
+              onClick={(e) => {
+                e.preventDefault();
+                onNavigate('catalog', 'Men');
+              }}
+              className="hover:text-white transition-colors whitespace-nowrap"
+            >
+              Men
+            </a>
+            <a
+              href={getCatalogPath('Women')}
+              onClick={(e) => {
+                e.preventDefault();
+                onNavigate('catalog', 'Women');
+              }}
+              className="hover:text-white transition-colors whitespace-nowrap"
+            >
+              Women
+            </a>
+            {storeReviewsEnabled && (
+              <a
+                href="/reviews"
+                onClick={(e) => {
+                  e.preventDefault();
+                  onNavigate('reviews');
+                }}
+                className="hover:text-white transition-colors whitespace-nowrap"
+              >
+                Store Reviews
+              </a>
+            )}
+            <a
+              href="/track-order"
+              onClick={(e) => {
+                e.preventDefault();
+                onOpenInfoPage('track-order');
+              }}
+              className="hover:text-white transition-colors whitespace-nowrap"
+            >
+              Track Order
+            </a>
+            <a
+              href="/about"
+              onClick={(e) => {
+                e.preventDefault();
+                onOpenInfoPage('about');
+              }}
+              className="hover:text-white transition-colors whitespace-nowrap"
+            >
+              About
+            </a>
+            <a
+              href="/contact"
+              onClick={(e) => {
+                e.preventDefault();
+                onOpenInfoPage('contact');
+              }}
+              className="hover:text-white transition-colors whitespace-nowrap"
+            >
+              Contact
+            </a>
+            <a
+              href="/account"
+              onClick={(e) => {
+                e.preventDefault();
+                onNavigate('account');
+              }}
+              className="hover:text-white transition-colors whitespace-nowrap"
+            >
+              Account
+            </a>
+          </nav>
+
+          <a
+            href="/sitemap"
+            onClick={(e) => {
+              e.preventDefault();
+              onNavigate('sitemap');
+            }}
+            data-testid="frontpage-sitemap-link"
+            className="text-white hover:text-white/80 underline underline-offset-4 transition-colors whitespace-nowrap shrink-0"
+          >
+            Site Map
+          </a>
+        </div>
+      </footer>
     </div>
   );
 }

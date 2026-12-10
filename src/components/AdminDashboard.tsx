@@ -21,6 +21,7 @@ import {
   ShoppingBag,
   Tags,
   Trash2,
+  Upload,
   Users,
   X,
   XCircle,
@@ -35,7 +36,7 @@ import {
   YAxis,
 } from 'recharts';
 import { useStore } from '../context/StoreContext';
-import type { OrderStatus, StoreOrder } from '../types';
+import type { OrderStatus, Product, StoreOrder } from '../types';
 import {
   getActivePaymentProviders,
   getPaymentMethodLabel,
@@ -46,6 +47,7 @@ import { AdminCategoriesPanel } from './AdminCategoriesPanel';
 import { AdminEmailCampaignsPanel } from './AdminEmailCampaignsPanel';
 import { AdminGitHubGuidePanel } from './AdminGitHubGuidePanel';
 import { AdminInventoryPanel } from './AdminInventoryPanel';
+import { AdminQuickDropPanel } from './AdminQuickDropPanel';
 import { TwoStepDeleteModal } from './TwoStepDeleteModal';
 import { AdminMailArchivePanel } from './AdminMailArchivePanel';
 import { AdminPaymentsPanel } from './AdminPaymentsPanel';
@@ -57,6 +59,7 @@ import { GarmentVisual } from './GarmentVisual';
 
 export type AdminTab =
   | 'overview'
+  | 'quick-drop'
   | 'inventory'
   | 'categories'
   | 'orders'
@@ -88,6 +91,8 @@ interface AdminMenuGroup {
 interface AdminDashboardProps {
   onReturnToStore: () => void;
   onOpenAuth?: (mode?: AuthModalMode) => void;
+  onOpenStoreReviewsPage?: () => void;
+  onOpenProduct?: (product: Product) => void;
 }
 
 const ORDER_STATUSES: OrderStatus[] = [
@@ -123,6 +128,12 @@ const ADMIN_MENU_GROUPS: AdminMenuGroup[] = [
     id: 'catalog',
     label: 'Catalog & Orders',
     items: [
+      {
+        key: 'quick-drop',
+        label: 'Quick Drop Product',
+        description: 'Paste raw product details & drop photos to auto-parse and publish live in one click.',
+        icon: Upload,
+      },
       {
         key: 'inventory',
         label: 'Inventory & Images',
@@ -216,6 +227,7 @@ function resolveInitialAdminTab(): AdminTab {
   const seg = window.location.pathname.toLowerCase().replace(/^\/admin\/?/, '').split('/')[0];
   const validTabs: AdminTab[] = [
     'overview',
+    'quick-drop',
     'inventory',
     'categories',
     'orders',
@@ -232,7 +244,12 @@ function resolveInitialAdminTab(): AdminTab {
   return validTabs.includes(seg as AdminTab) ? (seg as AdminTab) : 'overview';
 }
 
-export function AdminDashboard({ onReturnToStore, onOpenAuth }: AdminDashboardProps) {
+export function AdminDashboard({
+  onReturnToStore,
+  onOpenAuth,
+  onOpenStoreReviewsPage,
+  onOpenProduct,
+}: AdminDashboardProps) {
   const {
     products,
     analytics,
@@ -645,6 +662,19 @@ export function AdminDashboard({ onReturnToStore, onOpenAuth }: AdminDashboardPr
           </div>
 
           <div className="flex items-center gap-2.5 sm:gap-3 shrink-0">
+            {/* Quick Drop Product Shortcut */}
+            {activeTab !== 'quick-drop' && (
+              <button
+                type="button"
+                onClick={() => navigateAdminPage('quick-drop')}
+                data-testid="admin-header-quick-drop-btn"
+                className="inline-flex items-center gap-1.5 h-9 px-3.5 bg-[#0A0A0A] text-white text-xs sm:text-sm font-medium hover:bg-[#1D4ED8] transition-colors cursor-pointer whitespace-nowrap"
+              >
+                <Upload className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                <span>Quick Drop</span>
+              </button>
+            )}
+
             {/* Live Payment Status Button */}
             <button
               type="button"
@@ -1098,8 +1128,20 @@ export function AdminDashboard({ onReturnToStore, onOpenAuth }: AdminDashboardPr
             </div>
           )}
 
+          {/* QUICK DROP PRODUCT PAGE */}
+          {activeTab === 'quick-drop' && (
+            <AdminQuickDropPanel
+              onOpenProduct={onOpenProduct}
+              onOpenInventory={() => navigateAdminPage('inventory')}
+            />
+          )}
+
           {/* INVENTORY CONTROL PAGE */}
-          {activeTab === 'inventory' && <AdminInventoryPanel />}
+          {activeTab === 'inventory' && (
+            <AdminInventoryPanel
+              onOpenQuickDrop={() => navigateAdminPage('quick-drop')}
+            />
+          )}
 
           {/* CATEGORIES MANAGEMENT PAGE */}
           {activeTab === 'categories' && <AdminCategoriesPanel />}
@@ -1417,7 +1459,9 @@ export function AdminDashboard({ onReturnToStore, onOpenAuth }: AdminDashboardPr
           )}
 
           {/* REVIEWS & PRODUCT LIKES MANAGEMENT PAGE */}
-          {activeTab === 'reviews' && <AdminReviewsPanel />}
+          {activeTab === 'reviews' && (
+            <AdminReviewsPanel onOpenStoreReviewsPage={onOpenStoreReviewsPage} />
+          )}
 
           {/* PAYMENT METHODS SETUP PAGE */}
           {activeTab === 'payments' && <AdminPaymentsPanel onOpenAuth={onOpenAuth} />}

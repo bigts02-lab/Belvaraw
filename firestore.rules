@@ -191,10 +191,10 @@ service cloud.firestore {
         (!('serverUpdatedAt' in data) || data.serverUpdatedAt == request.time);
     }
 
-    // Validation Blueprint: Public Store Configuration (Currency, Contact Info, Categories, Auth Methods & Non-Secret Payment Providers)
+    // Validation Blueprint: Public Store Configuration (Currency, Contact Info, Categories, Auth Methods, Store Reviews Visibility & Non-Secret Payment Providers)
     function isValidStoreConfig(data) {
       return data.keys().hasAll(['currency', 'exchangeRates', 'contact', 'updatedAt']) &&
-        data.keys().hasOnly(['currency', 'exchangeRates', 'contact', 'payments', 'categories', 'authMethods', 'updatedAt', 'serverUpdatedAt']) &&
+        data.keys().hasOnly(['currency', 'exchangeRates', 'contact', 'payments', 'categories', 'authMethods', 'storeReviewsEnabled', 'updatedAt', 'serverUpdatedAt']) &&
         data.currency in ['NGN', 'USD', 'GBP'] &&
         data.exchangeRates is map &&
         data.contact is map &&
@@ -207,6 +207,7 @@ service cloud.firestore {
           (!('emailCodeEnabled' in data.authMethods) || data.authMethods.emailCodeEnabled is bool) &&
           (!('googleEnabled' in data.authMethods) || data.authMethods.googleEnabled is bool)
         )) &&
+        (!('storeReviewsEnabled' in data) || data.storeReviewsEnabled is bool) &&
         data.updatedAt is string && data.updatedAt.size() >= 1 && data.updatedAt.size() <= 64 &&
         (!('serverUpdatedAt' in data) || data.serverUpdatedAt == request.time);
     }

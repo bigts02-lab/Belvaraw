@@ -532,6 +532,7 @@ export const INITIAL_STORE_SETTINGS: StoreSettings = {
     },
   },
   categories: DEFAULT_STORE_CATEGORIES,
+  storeReviewsEnabled: true,
   authMethods: {
     emailPasswordEnabled: true,
     emailCodeEnabled: true,

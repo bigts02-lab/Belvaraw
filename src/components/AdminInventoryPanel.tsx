@@ -46,7 +46,11 @@ const BASE_CATEGORIES: ProductCategory[] = [
   'Accessories',
 ];
 
-export function AdminInventoryPanel() {
+interface AdminInventoryPanelProps {
+  onOpenQuickDrop?: () => void;
+}
+
+export function AdminInventoryPanel({ onOpenQuickDrop }: AdminInventoryPanelProps = {}) {
   const {
     products,
     alertSettings,
@@ -274,11 +278,23 @@ export function AdminInventoryPanel() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          {onOpenQuickDrop && (
+            <button
+              type="button"
+              onClick={onOpenQuickDrop}
+              data-testid="inventory-open-quick-drop-btn"
+              className="h-9 px-3.5 bg-[#0A0A0A] text-white text-xs sm:text-sm font-semibold hover:bg-[#1D4ED8] transition-colors inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              <Upload className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>Quick Drop Product</span>
+            </button>
+          )}
+
           <button
             type="button"
             onClick={() => setShowGitHubModal(true)}
             data-testid="open-github-fetch-review-btn"
-            className="h-9 px-3.5 bg-[#0A0A0A] text-white text-xs sm:text-sm font-semibold hover:bg-[#1D4ED8] transition-colors inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
+            className="h-9 px-3.5 border border-[#CBD5E1] bg-white text-[#0A0A0A] text-xs sm:text-sm font-semibold hover:border-[#0A0A0A] transition-colors inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
           >
             <Github className="w-3.5 h-3.5" aria-hidden="true" />
             <span>Fetch &amp; Review GitHub</span>

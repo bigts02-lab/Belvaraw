@@ -38,6 +38,8 @@ import {
   type NominatimSearchItem,
   type PhotonFeature,
 } from './src/utils/addressAutocomplete.ts';
+import { DEFAULT_STORE_CATEGORIES, INITIAL_PRODUCTS } from './src/data/catalog.ts';
+import { buildRobotsTxt, buildXmlSitemap } from './src/utils/sitemap.ts';
 import type { PaymentProviderId } from './src/types.ts';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -3927,6 +3929,27 @@ async function startServer() {
       codeAuthSessions.delete(hashSessionToken(token));
     }
     return res.json({ ok: true });
+  });
+
+  app.get('/sitemap.xml', (req, res) => {
+    const baseUrl = resolveRequestWebsiteUrl(req);
+    const xml = buildXmlSitemap({
+      baseUrl,
+      products: INITIAL_PRODUCTS,
+      categories: DEFAULT_STORE_CATEGORIES,
+      storeReviewsEnabled: true,
+    });
+    res.setHeader('Content-Type', 'application/xml; charset=utf-8');
+    res.setHeader('Cache-Control', 'public, max-age=300');
+    return res.send(xml);
+  });
+
+  app.get('/robots.txt', (req, res) => {
+    const baseUrl = resolveRequestWebsiteUrl(req);
+    const txt = buildRobotsTxt(baseUrl);
+    res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+    res.setHeader('Cache-Control', 'public, max-age=300');
+    return res.send(txt);
   });
 
   if (!IS_PROD) {

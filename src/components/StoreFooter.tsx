@@ -2,6 +2,7 @@ import React from 'react';
 import { Globe, ShieldCheck } from 'lucide-react';
 import { useStore } from '../context/StoreContext';
 import { INFO_PAGES, type InfoPageSlug } from '../utils/infoPages';
+import { isStoreReviewsEnabled } from '../utils/sitemap';
 import type { AppView } from './Navbar';
 
 interface StoreFooterProps {
@@ -9,9 +10,10 @@ interface StoreFooterProps {
   onOpenInfoPage: (page: InfoPageSlug, trackingCode?: string) => void;
 }
 
-export function StoreFooter({ onOpenInfoPage }: StoreFooterProps) {
-  const { displayCurrency, detectedLocation } = useStore();
+export function StoreFooter({ onNavigate, onOpenInfoPage }: StoreFooterProps) {
+  const { displayCurrency, detectedLocation, storeSettings } = useStore();
   const clientCarePages = INFO_PAGES.filter((p) => p.group === 'Client Care');
+  const storeReviewsEnabled = isStoreReviewsEnabled(storeSettings.storeReviewsEnabled);
   const year = new Date().getFullYear();
 
   return (
@@ -71,7 +73,54 @@ export function StoreFooter({ onOpenInfoPage }: StoreFooterProps) {
 
         <div className="mt-10 pt-6 border-t border-[#EFEFEF] flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 text-[11px] text-[#737373]">
           <p>© {year} Belvaraw Raw Fashion Hub. All rights reserved.</p>
-          <p className="tracking-[0.08em] uppercase">Worldwide Express Dispatch · 190+ Countries</p>
+          <nav aria-label="Footer quick links" className="flex flex-wrap items-center gap-x-5 gap-y-2 uppercase tracking-[0.12em]">
+            {storeReviewsEnabled && onNavigate && (
+              <a
+                href="/reviews"
+                onClick={(e) => {
+                  e.preventDefault();
+                  onNavigate('reviews');
+                }}
+                data-testid="footer-store-reviews-link"
+                className="text-[#525252] hover:text-[#111111] transition-colors"
+              >
+                Store Reviews
+              </a>
+            )}
+            <a
+              href="/about"
+              onClick={(e) => {
+                e.preventDefault();
+                onOpenInfoPage('about');
+              }}
+              className="text-[#525252] hover:text-[#111111] transition-colors"
+            >
+              About
+            </a>
+            <a
+              href="/contact"
+              onClick={(e) => {
+                e.preventDefault();
+                onOpenInfoPage('contact');
+              }}
+              className="text-[#525252] hover:text-[#111111] transition-colors"
+            >
+              Contact
+            </a>
+            {onNavigate && (
+              <a
+                href="/sitemap"
+                onClick={(e) => {
+                  e.preventDefault();
+                  onNavigate('sitemap');
+                }}
+                data-testid="footer-sitemap-link"
+                className="text-[#111111] font-medium underline underline-offset-4 hover:text-[#525252] transition-colors"
+              >
+                Site Map
+              </a>
+            )}
+          </nav>
         </div>
       </div>
     </footer>
