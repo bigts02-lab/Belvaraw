@@ -1,6 +1,6 @@
 import type { Product, StoreCategoryItem } from '../types';
-import { matchesCatalogCategory } from './catalogFilter';
-import { INFO_PAGES, type InfoPageSlug } from './infoPages';
+import { matchesCatalogCategory } from './catalogFilter.ts';
+import { INFO_PAGES, type InfoPageSlug } from './infoPages.ts';
 
 export type SitemapLinkTarget =
   | { kind: 'view'; view: 'front' | 'home' | 'catalog' | 'reviews' | 'sitemap' | 'account' | 'admin'; category?: string }

@@ -3902,16 +3902,17 @@ async function startServer() {
     const authHeader = req.headers.authorization || '';
     const token = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
     if (!token) {
-      return res.status(401).json({ ok: false, error: 'Missing session token.' });
+      return res.json({ ok: false, authenticated: false, user: null });
     }
     const tokenHash = hashSessionToken(token);
     const record = codeAuthSessions.get(tokenHash);
     if (!record || Date.now() > record.expiresAt) {
       if (record) codeAuthSessions.delete(tokenHash);
-      return res.status(401).json({ ok: false, error: 'Session expired.' });
+      return res.json({ ok: false, authenticated: false, user: null });
     }
     return res.json({
       ok: true,
+      authenticated: true,
       user: {
         uid: record.uid,
         email: record.email,
@@ -3951,6 +3952,75 @@ async function startServer() {
     res.setHeader('Cache-Control', 'public, max-age=300');
     return res.send(txt);
   });
+
+  // Admin Hero Fashion Video Upload (MP4 / WebM / MOV up to 30MB)
+  app.post(
+    '/api/media/hero-video',
+    express.raw({
+      type: ['video/mp4', 'video/webm', 'video/quicktime', 'application/octet-stream'],
+      limit: '30mb',
+    }),
+    async (req, res) => {
+      const adminCheck = await verifyAdminBearerToken(req.headers.authorization);
+      if (!adminCheck.ok) {
+        return res.status(adminCheck.status).json({ ok: false, error: adminCheck.error });
+      }
+
+      const bodyBuffer = req.body;
+      if (!Buffer.isBuffer(bodyBuffer) || bodyBuffer.length < 32) {
+        return res.status(400).json({
+          ok: false,
+          error: 'No valid video file received. Upload an MP4 or WebM fashion video (max 30MB).',
+        });
+      }
+
+      const contentType = String(req.headers['content-type'] || '')
+        .split(';')[0]
+        .trim()
+        .toLowerCase();
+
+      // Verify container magic bytes to prevent non-video uploads
+      const isMp4OrMov =
+        bodyBuffer.length >= 12 && bodyBuffer.subarray(4, 8).toString('ascii') === 'ftyp';
+      const isWebm =
+        bodyBuffer.length >= 4 &&
+        bodyBuffer[0] === 0x1a &&
+        bodyBuffer[1] === 0x45 &&
+        bodyBuffer[2] === 0xdf &&
+        bodyBuffer[3] === 0xa3;
+
+      if (!isMp4OrMov && !isWebm) {
+        return res.status(400).json({
+          ok: false,
+          error: 'Unsupported video file format. Please upload a standard MP4, MOV, or WebM video.',
+        });
+      }
+
+      const ext = isWebm || contentType === 'video/webm' ? 'webm' : 'mp4';
+      const fileName = `hero-custom-${Date.now()}-${crypto.randomBytes(4).toString('hex')}.${ext}`;
+      const assetsDir = path.resolve(__dirname, 'public', 'assets');
+      const targetPath = path.join(assetsDir, fileName);
+
+      try {
+        await fs.promises.mkdir(assetsDir, { recursive: true });
+        await fs.promises.writeFile(targetPath, bodyBuffer);
+        return res.json({
+          ok: true,
+          url: `/assets/${fileName}`,
+          bytes: bodyBuffer.length,
+        });
+      } catch (err) {
+        console.error('[hero-video] Failed to save uploaded video:', err);
+        return res.status(500).json({
+          ok: false,
+          error: 'Could not save the uploaded video file. Please try again or paste a video link.',
+        });
+      }
+    }
+  );
+
+  // Serve public/assets directly so runtime-uploaded hero videos load immediately in dev & prod
+  app.use('/assets', express.static(path.resolve(__dirname, 'public', 'assets')));
 
   if (!IS_PROD) {
     const vite = await createViteServer({

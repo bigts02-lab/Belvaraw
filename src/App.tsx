@@ -6,6 +6,7 @@ import { BagAndCheckoutDrawer } from './components/BagAndCheckoutDrawer';
 import { CatalogPage } from './components/CatalogPage';
 import { CustomerAccountDashboard } from './components/CustomerAccountDashboard';
 import { ErrorBoundary } from './components/ErrorBoundary';
+import { FloatingBagWidget } from './components/FloatingBagWidget';
 import { FrontPage } from './components/FrontPage';
 import { FullScreenProductViewer } from './components/FullScreenProductViewer';
 import { InfoPageView } from './components/InfoPageView';
@@ -139,6 +140,7 @@ function RawFashionHubShell() {
   } | null>(null);
   const [bagOpen, setBagOpen] = useState(false);
   const [startCheckout, setStartCheckout] = useState(false);
+  const [prefilledDiscountCode, setPrefilledDiscountCode] = useState<string>('');
   const [authModalOpen, setAuthModalOpen] = useState(false);
   const [authModalMode, setAuthModalMode] = useState<AuthModalMode>('signin');
 
@@ -410,6 +412,7 @@ function RawFashionHubShell() {
           <BagAndCheckoutDrawer
             open={bagOpen}
             startInCheckout={startCheckout}
+            initialDiscountCode={prefilledDiscountCode}
             onClose={() => {
               setBagOpen(false);
               setStartCheckout(false);
@@ -424,6 +427,15 @@ function RawFashionHubShell() {
             onClose={() => setFullScreenProductState(null)}
           />
         </>
+      )}
+
+      {/* Moveable Floating Bag Dock — visible & moveable across every user-facing page */}
+      {currentView !== 'admin' && !bagOpen && (
+        <FloatingBagWidget
+          onOpenBag={() => handleOpenBag(false)}
+          onNavigateCatalog={() => handleNavigate('catalog', 'All')}
+          onApplyDiscountCodeToBag={(code) => setPrefilledDiscountCode(code)}
+        />
       )}
 
       <AuthModal

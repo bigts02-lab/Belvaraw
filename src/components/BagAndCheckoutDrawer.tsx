@@ -12,6 +12,7 @@ import {
   X,
 } from 'lucide-react';
 import { useStore } from '../context/StoreContext';
+import { useBodyScrollLock } from '../hooks/useBodyScrollLock';
 import type { CheckoutFormState, Product, SavedAddress, StoreOrder } from '../types';
 import {
   applySuggestionToCheckoutForm,
@@ -25,6 +26,7 @@ import {
   applySavedAddressToCheckoutForm,
   getDefaultSavedAddress,
 } from '../utils/customerAccountLogic';
+import { applyStoreDiscountCode, normalizeStoreDiscountConfig } from '../utils/floatingBag';
 import {
   calculateCartTotals,
   FREE_SHIPPING_THRESHOLD,
@@ -40,6 +42,7 @@ import { WorldwideAddressInput } from './WorldwideAddressInput';
 interface BagAndCheckoutDrawerProps {
   open: boolean;
   startInCheckout?: boolean;
+  initialDiscountCode?: string;
   onClose: () => void;
   onExpandProduct?: (product: Product, preferredColor?: string, slideIndex?: number) => void;
 }
@@ -65,6 +68,7 @@ const CHECKOUT_LOADING_STAGES = [
 export function BagAndCheckoutDrawer({
   open,
   startInCheckout = false,
+  initialDiscountCode = '',
   onClose,
   onExpandProduct,
 }: BagAndCheckoutDrawerProps) {
@@ -86,6 +90,8 @@ export function BagAndCheckoutDrawer({
   const activeProviders = getActivePaymentProviders(storeSettings.payments);
   const primaryProvider = getPrimaryActiveProvider(storeSettings.payments);
 
+  useBodyScrollLock(open);
+
   const [step, setStep] = useState<'bag' | 'checkout' | 'confirmed'>(
     startInCheckout ? 'checkout' : 'bag'
   );
@@ -105,6 +111,21 @@ export function BagAndCheckoutDrawer({
   const [submitStageIndex, setSubmitStageIndex] = useState(0);
   const [confirmedOrder, setConfirmedOrder] = useState<StoreOrder | null>(null);
   const [gatewayCheckoutUrl, setGatewayCheckoutUrl] = useState<string | null>(null);
+  const [promoInput, setPromoInput] = useState(initialDiscountCode);
+  const [appliedPromoCode, setAppliedPromoCode] = useState('');
+  const [promoError, setPromoError] = useState('');
+
+  useEffect(() => {
+    if (initialDiscountCode && initialDiscountCode.trim()) {
+      const normalized = initialDiscountCode.trim().toUpperCase();
+      setPromoInput(normalized);
+      const check = applyStoreDiscountCode(normalized, calculateCartTotals(cart).subtotal, storeSettings.contact.storeDiscount);
+      if (check.valid) {
+        setAppliedPromoCode(check.code);
+        setPromoError('');
+      }
+    }
+  }, [initialDiscountCode, storeSettings.contact.storeDiscount, cart]);
 
   useEffect(() => {
     if (!submitting) {
@@ -177,7 +198,26 @@ export function BagAndCheckoutDrawer({
   if (!open) return null;
 
   const totals = calculateCartTotals(cart);
+  const activeStoreDiscount = normalizeStoreDiscountConfig(storeSettings.contact.storeDiscount);
+  const appliedPromoResult = appliedPromoCode
+    ? applyStoreDiscountCode(appliedPromoCode, totals.subtotal, activeStoreDiscount)
+    : null;
+  const promoDiscountAmount = appliedPromoResult?.valid ? appliedPromoResult.discountAmount : 0;
+  const discountedTotal = Math.max(0, Math.round((totals.total - promoDiscountAmount) * 100) / 100);
   const countryOptions = getCountryOptionsWithSelection(form.country);
+
+  const handleApplyPromoCode = (e: React.FormEvent) => {
+    e.preventDefault();
+    const res = applyStoreDiscountCode(promoInput, totals.subtotal, activeStoreDiscount);
+    if (!res.valid) {
+      setPromoError(res.error || 'Invalid discount code.');
+      setAppliedPromoCode('');
+      return;
+    }
+    setAppliedPromoCode(res.code);
+    setPromoInput(res.code);
+    setPromoError('');
+  };
 
   const handleChooseSavedAddress = (addr: SavedAddress) => {
     setAddressMode('saved');
@@ -359,7 +399,7 @@ export function BagAndCheckoutDrawer({
               </div>
             )}
 
-            <div className="flex-1 overflow-y-auto px-6 py-6">
+            <div className="flex-1 overflow-y-auto overscroll-contain px-6 py-6">
               {cart.length === 0 ? (
                 <div className="h-full flex flex-col items-center justify-center text-center py-16">
                   <p className="text-xs tracking-[0.18em] uppercase text-[#737373] mb-2">
@@ -474,11 +514,62 @@ export function BagAndCheckoutDrawer({
 
             {cart.length > 0 && (
               <div className="border-t border-[#EAEAEA] p-6 space-y-4 bg-white">
+                {/* Discount Code Input */}
+                <form onSubmit={handleApplyPromoCode} className="space-y-1.5">
+                  <div className="flex items-center gap-2">
+                    <input
+                      type="text"
+                      value={promoInput}
+                      onChange={(e) => {
+                        setPromoInput(e.target.value.toUpperCase());
+                        setPromoError('');
+                      }}
+                      placeholder="Discount code (optional)"
+                      aria-label="Discount code"
+                      data-testid="bag-discount-code-input"
+                      className="flex-1 h-9 px-3 border border-[#D4D4D4] text-xs font-mono uppercase tracking-[0.12em] text-[#111111] focus:outline-none focus:border-[#111111]"
+                    />
+                    {appliedPromoCode ? (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setAppliedPromoCode('');
+                          setPromoInput('');
+                          setPromoError('');
+                        }}
+                        className="h-9 px-3 border border-[#D4D4D4] text-[11px] uppercase tracking-[0.12em] text-[#525252] hover:border-[#111111] hover:text-[#111111] cursor-pointer"
+                      >
+                        Remove
+                      </button>
+                    ) : (
+                      <button
+                        type="submit"
+                        data-testid="bag-discount-apply-btn"
+                        className="h-9 px-3.5 border border-[#111111] bg-[#111111] text-white text-[11px] font-medium uppercase tracking-[0.14em] hover:bg-[#2A2A2A] cursor-pointer"
+                      >
+                        Apply
+                      </button>
+                    )}
+                  </div>
+                  {promoError && <p className="text-[11px] text-red-600">{promoError}</p>}
+                  {appliedPromoResult?.valid && (
+                    <p className="text-[11px] text-emerald-700 font-medium">
+                      Code {appliedPromoResult.code} applied ({appliedPromoResult.percentOff}% off)
+                    </p>
+                  )}
+                </form>
+
                 <div className="space-y-2 text-sm">
                   <div className="flex justify-between text-[#525252]">
                     <span>Subtotal</span>
                     <span className="tabular-nums">{formatStorePrice(totals.subtotal)}</span>
                   </div>
+                  {promoDiscountAmount > 0 && (
+                    <div className="flex justify-between text-emerald-700">
+                      <span>Discount ({appliedPromoCode})</span>
+                      <span className="tabular-nums">-{formatStorePrice(promoDiscountAmount)}</span>
+                    </div>
+                  )}
                   <div className="flex justify-between text-[#525252]">
                     <span>Worldwide Shipping</span>
                     <span className="tabular-nums">
@@ -491,7 +582,7 @@ export function BagAndCheckoutDrawer({
                   </div>
                   <div className="flex justify-between font-semibold text-[#111111] pt-2 border-t border-[#EFEFEF]">
                     <span>Total</span>
-                    <span className="tabular-nums">{formatStorePrice(totals.total)}</span>
+                    <span className="tabular-nums">{formatStorePrice(discountedTotal)}</span>
                   </div>
                 </div>
 
@@ -510,7 +601,7 @@ export function BagAndCheckoutDrawer({
 
         {/* STEP 2: CHECKOUT FORM */}
         {step === 'checkout' && (
-          <form onSubmit={handleCheckoutSubmit} noValidate className="flex-1 flex flex-col overflow-y-auto">
+          <form onSubmit={handleCheckoutSubmit} noValidate className="flex-1 flex flex-col overflow-y-auto overscroll-contain">
             <div className="p-6 space-y-4 flex-1">
               {submitError && (
                 <div role="alert" className="p-3 bg-red-50 border border-red-200 text-xs text-red-700">

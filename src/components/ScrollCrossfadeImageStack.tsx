@@ -34,8 +34,8 @@ export function ScrollCrossfadeImageStack({
             alt={isActive ? alt : ''}
             aria-hidden={!isActive}
             referrerPolicy="no-referrer"
-            className={`absolute inset-0 w-full h-full object-cover object-center transition-all duration-700 ease-out ${
-              isActive ? 'opacity-100 scale-100 z-[1]' : 'opacity-0 scale-[1.04] z-0'
+            className={`absolute inset-0 w-full h-full object-cover object-center transition-all duration-1000 ease-in-out ${
+              isActive ? 'opacity-100 scale-100 z-[1]' : 'opacity-0 scale-[1.015] z-0'
             } ${imgClassName}`}
           />
         );

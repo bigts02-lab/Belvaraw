@@ -25,7 +25,6 @@ import { computeReviewStats, sanitizeOptionalProductUrl } from '../utils/reviews
 import { getCatalogPath } from '../utils/sitemap';
 import { GarmentVisual } from './GarmentVisual';
 import type { AppView } from './Navbar';
-import { PageConnectStrip } from './PageConnectStrip';
 import { ProductCard } from './ProductCard';
 import { ReviewsSection } from './ReviewsSection';
 import { ScrollReveal } from './ScrollReveal';
@@ -686,11 +685,6 @@ export function ProductDetailPage({
         )}
       </div>
 
-      <PageConnectStrip
-        currentPageKey="product"
-        onNavigate={onNavigate}
-        onOpenInfoPage={onOpenInfoPage}
-      />
     </main>
   );
 }

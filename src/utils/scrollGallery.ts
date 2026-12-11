@@ -1,8 +1,11 @@
 /**
- * Pure scroll-progress calculation for scroll-reactive image galleries.
+ * Pure scroll-progress calculation for calm, slow scroll-reactive image galleries.
  * Maps an element's viewport traversal (entering from bottom -> exiting at top)
- * into a deterministic image index with optional per-card stagger.
+ * into a gentle, deterministic image index without rapid flickering on scroll.
  */
+export const SCROLL_IMAGE_MIN_CHANGE_INTERVAL_MS = 2800;
+export const DEFAULT_AUTO_IMAGE_INTERVAL_MS = 11000;
+
 export function computeScrollProgress(
   rectTop: number,
   rectHeight: number,
@@ -16,10 +19,22 @@ export function computeScrollProgress(
 }
 
 /**
- * Returns the active image index (0..imageCount-1) combining:
- * - scroll progress through the viewport (cycles cleanly as user scrolls through)
- * - optional staggerOffset (0..1) so adjacent cards shift in a wave rather than identically
- * - autoTick (integer step from periodic in-view timer)
+ * Guard preventing rapid image swaps when the user scrolls briskly through the page.
+ */
+export function shouldCommitImageAdvance(
+  lastChangeAtMs: number,
+  nowMs: number,
+  minIntervalMs: number = SCROLL_IMAGE_MIN_CHANGE_INTERVAL_MS
+): boolean {
+  if (lastChangeAtMs <= 0) return true;
+  return nowMs - lastChangeAtMs >= Math.max(0, minIntervalMs);
+}
+
+/**
+ * Returns the active image index (0..imageCount-1) with calm, slow progression:
+ * - scroll progress advances slowly (at most ~1 gentle step across a full viewport pass)
+ * - optional staggerOffset (0..1) offsets adjacent cards cleanly
+ * - autoTick (integer step from slow periodic in-view timer)
  */
 export function computeScrollAutoImageIndex(params: {
   rectTop: number;
@@ -41,9 +56,10 @@ export function computeScrollAutoImageIndex(params: {
   if (imageCount <= 1) return 0;
 
   const progress = computeScrollProgress(rectTop, rectHeight, viewportHeight);
-  // Amplify travel slightly across the visible mid-zone so scrolling through a section
-  // visibly advances through every frame in the gallery.
-  const scrollStep = Math.floor((progress * imageCount * 1.35 + staggerOffset * imageCount));
+  // Calm progression: scrolling across the entire viewport shifts smoothly by ~1 frame
+  // instead of rapidly cycling through all images on a single scroll gesture.
+  const calmScrollSpan = Math.min(1.65, Math.max(1, imageCount * 0.55));
+  const scrollStep = Math.floor(progress * calmScrollSpan + staggerOffset * imageCount);
   const combined = scrollStep + Math.max(0, Math.floor(autoTick));
   return ((combined % imageCount) + imageCount) % imageCount;
 }

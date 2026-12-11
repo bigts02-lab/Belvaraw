@@ -11,6 +11,7 @@ import {
   X,
 } from 'lucide-react';
 import { useStore } from '../context/StoreContext';
+import { useBodyScrollLock } from '../hooks/useBodyScrollLock';
 import type { StoreOrder } from '../types';
 import { getPaymentMethodLabel } from '../utils/inventoryLogic';
 
@@ -29,6 +30,8 @@ export function OrderConfirmationPopup({
 }: OrderConfirmationPopupProps) {
   const { formatStorePrice } = useStore();
   const [copiedField, setCopiedField] = useState<'order' | 'tracking' | null>(null);
+
+  useBodyScrollLock(Boolean(order));
 
   useEffect(() => {
     if (!order) return;
@@ -101,7 +104,7 @@ export function OrderConfirmationPopup({
           </button>
         </div>
 
-        <div className="p-6 space-y-5 max-h-[75vh] overflow-y-auto">
+        <div className="p-6 space-y-5 max-h-[75vh] overflow-y-auto overscroll-contain">
           {/* Order Number & Tracking Number Callout Grid */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div className="p-4 border border-[#E5E5E5] bg-[#FAFAFA] space-y-1.5">

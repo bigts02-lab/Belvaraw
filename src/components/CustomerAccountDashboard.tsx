@@ -26,6 +26,7 @@ import {
   ZoomIn,
 } from 'lucide-react';
 import { useStore, type VisitorCurrencyPreference } from '../context/StoreContext';
+import { useBodyScrollLock } from '../hooks/useBodyScrollLock';
 import type { OrderItemSummary, OrderStatus, Product, SavedAddress, StoreOrder } from '../types';
 import {
   getCountryOptionsWithSelection,
@@ -41,7 +42,6 @@ import type { InfoPageSlug } from '../utils/infoPages';
 import type { AuthModalMode } from './AuthModal';
 import { GarmentVisual } from './GarmentVisual';
 import type { AppView } from './Navbar';
-import { PageConnectStrip } from './PageConnectStrip';
 import { TwoStepDeleteModal } from './TwoStepDeleteModal';
 import { WorldwideAddressInput } from './WorldwideAddressInput';
 
@@ -92,7 +92,6 @@ export function CustomerAccountDashboard({
   onNavigate,
   onOpenAuth,
   onOpenTrackOrder,
-  onOpenInfoPage,
   onOpenBag,
 }: CustomerAccountDashboardProps) {
   const {
@@ -150,6 +149,8 @@ export function CustomerAccountDashboard({
   const [addrError, setAddrError] = useState('');
   const [savingAddr, setSavingAddr] = useState(false);
   const [pendingDeleteAddress, setPendingDeleteAddress] = useState<SavedAddress | null>(null);
+
+  useBodyScrollLock(Boolean(previewOrderItem));
 
   const countryOptions = getCountryOptionsWithSelection(addrCountry);
   const registeredEmail = user?.email || savedShippingInfo?.customerEmail || '';
@@ -489,7 +490,7 @@ export function CustomerAccountDashboard({
               )}
             </button>
 
-            {/* Sub-Menu Panel */}
+            {/* Sub-Menu Panel — Rearranged with Spacious Separation Between Shop & My Account/Orders */}
             <div
               className={`${
                 mobileSubMenuOpen ? 'block mt-2' : 'hidden'
@@ -498,7 +499,7 @@ export function CustomerAccountDashboard({
               {/* Member Identity Header */}
               <div className="px-5 py-4 border-b border-[#EAEAEA] bg-white">
                 <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-[#737373]">
-                  Account Sub-Menu
+                  User Dashboard Menu
                 </p>
                 <p className="text-sm font-semibold text-[#111111] mt-1 truncate">
                   {user?.displayName || (user ? 'Belvaraw Member' : 'Guest Session')}
@@ -508,57 +509,96 @@ export function CustomerAccountDashboard({
                 </p>
               </div>
 
-              {/* Profile Page Switch Buttons */}
+              {/* Section 1: Shop Buttons */}
               <div
-                role="tablist"
-                aria-label="Profile pages"
-                aria-orientation="vertical"
-                className="p-2.5 space-y-1"
+                data-testid="dashboard-menu-shop-section"
+                className="p-3.5 space-y-1.5"
               >
-                {subMenuItems.map((item) => {
-                  const Icon = item.icon;
-                  const active = activeTab === item.id;
-                  return (
-                    <button
-                      key={item.id}
-                      type="button"
-                      role="tab"
-                      aria-selected={active}
-                      data-testid={`account-submenu-tab-${item.id}`}
-                      onClick={() => handleSelectAccountSection(item.id)}
-                      className={`w-full px-3.5 py-2.5 text-left text-xs font-medium tracking-[0.06em] transition-colors flex items-center justify-between gap-2 cursor-pointer border ${
-                        active
-                          ? 'bg-[#111111] text-white border-[#111111]'
-                          : 'bg-transparent text-[#3F3F46] border-transparent hover:bg-white hover:border-[#E5E5E5] hover:text-[#111111]'
-                      }`}
-                    >
-                      <span className="inline-flex items-center gap-2.5 min-w-0">
-                        <Icon className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                        <span className="truncate">{item.label}</span>
-                      </span>
-                      {typeof item.count === 'number' ? (
-                        <span
-                          className={`text-[11px] font-mono tabular-nums shrink-0 ${
-                            active ? 'text-white/80' : 'text-[#737373]'
-                          }`}
-                        >
-                          {item.count}
-                        </span>
-                      ) : (
-                        <ChevronRight
-                          className={`w-3.5 h-3.5 shrink-0 ${
-                            active ? 'text-white/80' : 'text-[#A3A3A3]'
-                          }`}
-                          aria-hidden="true"
-                        />
-                      )}
-                    </button>
-                  );
-                })}
+                <p className="px-2.5 pb-1 text-[10px] font-semibold uppercase tracking-[0.18em] text-[#737373]">
+                  Shop
+                </p>
+                {[
+                  { label: 'Storefront Featured', view: 'home' as AppView, category: 'All' },
+                  { label: 'All Products', view: 'catalog' as AppView, category: 'All' },
+                  { label: 'Men', view: 'catalog' as AppView, category: 'Men' },
+                  { label: 'Women', view: 'catalog' as AppView, category: 'Women' },
+                  { label: 'Bags & Shoes', view: 'catalog' as AppView, category: 'Bags' },
+                ].map((shopLink) => (
+                  <button
+                    key={shopLink.label}
+                    type="button"
+                    onClick={() => {
+                      setMobileSubMenuOpen(false);
+                      onNavigate(shopLink.view, shopLink.category);
+                    }}
+                    className="w-full px-3.5 py-2.5 text-left text-xs font-medium tracking-[0.06em] text-[#3F3F46] bg-white/60 hover:bg-white hover:text-[#111111] border border-transparent hover:border-[#E5E5E5] transition-colors flex items-center justify-between gap-2 cursor-pointer"
+                  >
+                    <span className="inline-flex items-center gap-2.5 min-w-0">
+                      <ShoppingBag className="w-3.5 h-3.5 shrink-0 text-[#525252]" aria-hidden="true" />
+                      <span className="truncate">{shopLink.label}</span>
+                    </span>
+                    <ChevronRight className="w-3.5 h-3.5 text-[#A3A3A3] shrink-0" aria-hidden="true" />
+                  </button>
+                ))}
               </div>
 
-              {/* Sub-Menu Utility & Session Actions (Logout kept here) */}
-              <div className="p-2.5 pt-3 border-t border-[#EAEAEA] space-y-1">
+              {/* Generous Clear Space & Visual Divider Between Shop and My Account & Orders */}
+              <div
+                data-testid="dashboard-menu-account-section"
+                className="mt-7 pt-7 px-3.5 pb-3.5 border-t border-[#DEDEDE] space-y-1.5"
+              >
+                <p className="px-2.5 pb-1 text-[10px] font-semibold uppercase tracking-[0.18em] text-[#737373]">
+                  My Account &amp; Orders
+                </p>
+
+                <div
+                  role="tablist"
+                  aria-label="Profile pages"
+                  aria-orientation="vertical"
+                  className="space-y-1.5"
+                >
+                  {subMenuItems.map((item) => {
+                    const Icon = item.icon;
+                    const active = activeTab === item.id;
+                    return (
+                      <button
+                        key={item.id}
+                        type="button"
+                        role="tab"
+                        aria-selected={active}
+                        data-testid={`account-submenu-tab-${item.id}`}
+                        onClick={() => handleSelectAccountSection(item.id)}
+                        className={`w-full px-3.5 py-2.5 text-left text-xs font-medium tracking-[0.06em] transition-colors flex items-center justify-between gap-2 cursor-pointer border ${
+                          active
+                            ? 'bg-[#111111] text-white border-[#111111]'
+                            : 'bg-transparent text-[#3F3F46] border-transparent hover:bg-white hover:border-[#E5E5E5] hover:text-[#111111]'
+                        }`}
+                      >
+                        <span className="inline-flex items-center gap-2.5 min-w-0">
+                          <Icon className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                          <span className="truncate">{item.label}</span>
+                        </span>
+                        {typeof item.count === 'number' ? (
+                          <span
+                            className={`text-[11px] font-mono tabular-nums shrink-0 ${
+                              active ? 'text-white/80' : 'text-[#737373]'
+                            }`}
+                          >
+                            {item.count}
+                          </span>
+                        ) : (
+                          <ChevronRight
+                            className={`w-3.5 h-3.5 shrink-0 ${
+                              active ? 'text-white/80' : 'text-[#A3A3A3]'
+                            }`}
+                            aria-hidden="true"
+                          />
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+
                 <button
                   type="button"
                   onClick={() => {
@@ -591,34 +631,36 @@ export function CustomerAccountDashboard({
                   </button>
                 )}
 
-                {user ? (
-                  <button
-                    type="button"
-                    data-testid="account-submenu-logout"
-                    onClick={async () => {
-                      setMobileSubMenuOpen(false);
-                      await signOutAdmin();
-                      onNavigate('home');
-                    }}
-                    className="w-full px-3.5 py-2.5 text-left text-xs font-medium tracking-[0.08em] uppercase text-red-700 hover:bg-red-50 border border-transparent hover:border-red-200 transition-colors flex items-center gap-2.5 cursor-pointer mt-1"
-                  >
-                    <LogOut className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                    <span>Log Out</span>
-                  </button>
-                ) : (
-                  <button
-                    type="button"
-                    data-testid="account-submenu-signin"
-                    onClick={() => {
-                      setMobileSubMenuOpen(false);
-                      onOpenAuth('signin');
-                    }}
-                    className="w-full h-10 px-3.5 bg-[#111111] text-white text-xs font-medium tracking-[0.12em] uppercase hover:bg-[#2A2A2A] transition-colors flex items-center justify-center gap-2 cursor-pointer mt-1"
-                  >
-                    <LogIn className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                    <span>Sign In / Register</span>
-                  </button>
-                )}
+                <div className="pt-3 mt-2 border-t border-[#EAEAEA]">
+                  {user ? (
+                    <button
+                      type="button"
+                      data-testid="account-submenu-logout"
+                      onClick={async () => {
+                        setMobileSubMenuOpen(false);
+                        await signOutAdmin();
+                        onNavigate('home');
+                      }}
+                      className="w-full px-3.5 py-2.5 text-left text-xs font-medium tracking-[0.08em] uppercase text-red-700 hover:bg-red-50 border border-transparent hover:border-red-200 transition-colors flex items-center gap-2.5 cursor-pointer"
+                    >
+                      <LogOut className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                      <span>Log Out</span>
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      data-testid="account-submenu-signin"
+                      onClick={() => {
+                        setMobileSubMenuOpen(false);
+                        onOpenAuth('signin');
+                      }}
+                      className="w-full h-10 px-3.5 bg-[#111111] text-white text-xs font-medium tracking-[0.12em] uppercase hover:bg-[#2A2A2A] transition-colors flex items-center justify-center gap-2 cursor-pointer"
+                    >
+                      <LogIn className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                      <span>Sign In / Register</span>
+                    </button>
+                  )}
+                </div>
               </div>
             </div>
           </aside>
@@ -1394,11 +1436,6 @@ export function CustomerAccountDashboard({
           await deleteSavedAddress(pendingDeleteAddress.id);
           setPendingDeleteAddress(null);
         }}
-      />
-      <PageConnectStrip
-        currentPageKey="account"
-        onNavigate={onNavigate}
-        onOpenInfoPage={onOpenInfoPage}
       />
     </main>
   );

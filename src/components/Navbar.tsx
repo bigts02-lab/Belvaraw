@@ -10,7 +10,6 @@ import {
   RotateCcw,
   Search,
   ShieldCheck,
-  ShoppingBag,
   SlidersHorizontal,
   Star,
   User as UserIcon,
@@ -18,11 +17,13 @@ import {
   X,
 } from 'lucide-react';
 import { useStore, type VisitorCurrencyPreference } from '../context/StoreContext';
+import { useBodyScrollLock } from '../hooks/useBodyScrollLock';
 import { getDepartmentForCategory } from '../utils/catalogFilter';
-import { calculateCartTotals, CURRENCY_META } from '../utils/inventoryLogic';
+import { CURRENCY_META } from '../utils/inventoryLogic';
 import type { InfoPageSlug } from '../utils/infoPages';
 import { isStoreReviewsEnabled } from '../utils/sitemap';
 import type { AuthModalMode } from './AuthModal';
+import { BelvarawLogo } from './BelvarawLogo';
 
 export type AppView =
   | 'front'
@@ -114,8 +115,6 @@ export function Navbar({
   onOpenAuth,
 }: NavbarProps) {
   const {
-    cart,
-    lastCartPulseAt,
     user,
     isAdminCloudSynced,
     storeSettings,
@@ -124,17 +123,10 @@ export function Navbar({
     setCurrencyPreference,
     signOutAdmin,
   } = useStore();
-  const { itemCount } = calculateCartTotals(cart);
   const [menuPage, setMenuPage] = useState<DrawerMenuPage>('main');
   const [filtersExpanded, setFiltersExpanded] = useState(false);
-  const [bagPulsing, setBagPulsing] = useState(false);
 
-  useEffect(() => {
-    if (!lastCartPulseAt) return;
-    setBagPulsing(true);
-    const timer = window.setTimeout(() => setBagPulsing(false), 380);
-    return () => window.clearTimeout(timer);
-  }, [lastCartPulseAt]);
+  useBodyScrollLock(menuOpen);
 
   const hasActiveFilters =
     catalogSearch.trim().length > 0 ||
@@ -201,73 +193,134 @@ export function Navbar({
         }
       : null;
 
+  const leftNavItems = navItems.filter((item) =>
+    ['Featured', 'All Products', 'Men', 'Women'].includes(item.label)
+  );
+  const rightNavItems = navItems.filter((item) =>
+    ['Bags', 'Shoes', 'Accessories', 'Reviews', 'Admin'].includes(item.label)
+  );
+
   return (
     <>
       <header className="sticky top-0 z-40 w-full bg-white/95 backdrop-blur-sm border-b border-[#EAEAEA] overflow-x-clip">
-        <div className="max-w-[1440px] w-full mx-auto px-3 sm:px-6 h-16 flex items-center justify-between gap-2 sm:gap-4">
-          {/* Zone 1: Menu Button + Brand Wordmark */}
-          <div className="flex items-center gap-2.5 sm:gap-3 min-w-0 shrink-0">
+        <div className="max-w-[1440px] w-full mx-auto px-3 sm:px-6 h-[68px] sm:h-[76px] grid grid-cols-[1fr_auto_1fr] items-center gap-2 sm:gap-4">
+          {/* Left Zone: Menu + Left Primary Navigation */}
+          <div className="justify-self-start flex items-center gap-3 xl:gap-5 min-w-0">
             <button
               type="button"
               onClick={() => onMenuOpenChange(true)}
               aria-label="Open store menu"
               aria-expanded={menuOpen}
-              className="inline-flex items-center justify-center gap-1.5 h-9 px-2.5 border border-[#E5E5E5] text-[#111111] hover:border-[#111111] transition-colors cursor-pointer shrink-0"
+              data-testid="navbar-menu-button"
+              className="inline-flex items-center justify-center gap-1.5 h-9 px-2 sm:px-2.5 border border-[#E5E5E5] text-[#111111] hover:border-[#111111] transition-colors cursor-pointer shrink-0"
             >
               <Menu className="w-4 h-4 shrink-0" aria-hidden="true" />
-              <span className="hidden 2xl:inline text-[11px] font-medium tracking-[0.14em] uppercase leading-none">
+              <span className="hidden md:inline text-[11px] font-medium tracking-[0.14em] uppercase leading-none">
                 Menu
               </span>
             </button>
 
+            <nav
+              aria-label="Primary navigation left"
+              className="hidden xl:flex items-center gap-4 text-[11px] tracking-[0.11em] uppercase text-[#525252]"
+            >
+              {leftNavItems.map((item) => {
+                const active = isActive(item);
+                return (
+                  <button
+                    key={item.label}
+                    type="button"
+                    onClick={() => onNavigate(item.view, item.category)}
+                    className={`py-1 whitespace-nowrap shrink-0 cursor-pointer transition-colors border-b ${
+                      active
+                        ? 'text-[#111111] font-semibold border-[#111111]'
+                        : 'border-transparent hover:text-[#111111] hover:border-[#A3A3A3]'
+                    }`}
+                  >
+                    {item.label}
+                  </button>
+                );
+              })}
+            </nav>
+          </div>
+
+          {/* Center Zone: Website Logo + Centered Brand Crest (RAW FASHION HUB on front storefront, BELVARAW on other pages) */}
+          <div className="justify-self-center flex items-center justify-center min-w-0">
             <button
               type="button"
               onClick={() => {
                 onNavigate('home');
                 onMenuOpenChange(false);
               }}
-              className="flex flex-col sm:flex-row sm:items-center sm:gap-1.5 text-left font-display font-bold uppercase text-[#111111] whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#111111]"
+              data-testid="navbar-brand-title"
+              className="group relative inline-flex items-center justify-center gap-1.5 sm:gap-3 text-center text-[#111111] whitespace-nowrap cursor-pointer px-1 sm:px-3 py-1 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#111111]"
             >
-              <span className="text-[11px] sm:text-xs tracking-[0.18em] sm:tracking-[0.12em] leading-tight">
-                BELVARAW
-              </span>
-              <span className="text-[8px] sm:text-xs font-semibold sm:font-bold tracking-[0.16em] sm:tracking-[0.12em] text-[#525252] sm:text-[#111111] leading-tight">
-                RAW FASHION HUB
-              </span>
+              <span
+                aria-hidden="true"
+                className="hidden sm:inline-block w-3 md:w-5 h-px bg-[#111111]/30 group-hover:w-6 group-hover:bg-[#111111] transition-all duration-300"
+              />
+              <BelvarawLogo
+                size="sm"
+                tone="dark"
+                className="transition-transform duration-300 group-hover:scale-105"
+              />
+              {currentView === 'home' ? (
+                <span
+                  className="font-editorial uppercase text-[14px] sm:text-[22px] md:text-[25px] leading-none text-[#111111]"
+                  style={{ fontFamily: 'var(--font-editorial)' }}
+                >
+                  <span className="italic font-medium tracking-[0.05em] sm:tracking-[0.12em] pr-1 sm:pr-1.5">
+                    RAW
+                  </span>{' '}
+                  <span className="font-semibold tracking-[0.08em] sm:tracking-[0.18em]">
+                    FASHION HUB
+                  </span>
+                </span>
+              ) : (
+                <span
+                  className="font-editorial uppercase text-[19px] sm:text-[25px] md:text-[28px] font-semibold tracking-[0.2em] sm:tracking-[0.28em] leading-none text-[#111111]"
+                  style={{ fontFamily: 'var(--font-editorial)' }}
+                >
+                  BELVARAW
+                </span>
+              )}
+              <span
+                aria-hidden="true"
+                className="hidden sm:inline-block w-3 md:w-5 h-px bg-[#111111]/30 group-hover:w-6 group-hover:bg-[#111111] transition-all duration-300"
+              />
             </button>
           </div>
 
-          {/* Zone 2: Clean Single-Line Text Navigation Links */}
-          <nav
-            aria-label="Primary navigation"
-            className="hidden lg:flex items-center gap-3.5 xl:gap-5 text-[11px] tracking-[0.1em] uppercase text-[#525252]"
-          >
-            {navItems.map((item) => {
-              const active = isActive(item);
-              return (
-                <button
-                  key={item.label}
-                  type="button"
-                  onClick={() => onNavigate(item.view, item.category)}
-                  className={`py-1 whitespace-nowrap shrink-0 cursor-pointer transition-colors border-b ${
-                    active
-                      ? 'text-[#111111] font-semibold border-[#111111]'
-                      : 'border-transparent hover:text-[#111111] hover:border-[#A3A3A3]'
-                  }`}
-                >
-                  {item.label}
-                </button>
-              );
-            })}
-          </nav>
+          {/* Right Zone: Right Primary Navigation + Currency (Bag lives in moveable floating dock) */}
+          <div className="justify-self-end flex items-center gap-1.5 sm:gap-3 xl:gap-4 min-w-0">
+            <nav
+              aria-label="Primary navigation right"
+              className="hidden xl:flex items-center gap-4 text-[11px] tracking-[0.11em] uppercase text-[#525252]"
+            >
+              {rightNavItems.map((item) => {
+                const active = isActive(item);
+                return (
+                  <button
+                    key={item.label}
+                    type="button"
+                    onClick={() => onNavigate(item.view, item.category)}
+                    className={`py-1 whitespace-nowrap shrink-0 cursor-pointer transition-colors border-b ${
+                      active
+                        ? 'text-[#111111] font-semibold border-[#111111]'
+                        : 'border-transparent hover:text-[#111111] hover:border-[#A3A3A3]'
+                    }`}
+                  >
+                    {item.label}
+                  </button>
+                );
+              })}
+            </nav>
 
-          {/* Zone 3: Location-Aware Currency Selector + Bag */}
-          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
             <select
               aria-label="Store display currency"
               value={currencyPreference}
               onChange={(e) => setCurrencyPreference(e.target.value as VisitorCurrencyPreference)}
-              className="hidden sm:inline-flex h-9 px-2 border border-[#E5E5E5] bg-white text-[11px] font-mono text-[#525252] tracking-[0.04em] uppercase hover:border-[#111111] focus:outline-none focus:border-[#111111] cursor-pointer"
+              className="h-9 px-2 border border-[#E5E5E5] bg-white text-[11px] font-mono text-[#525252] tracking-[0.04em] uppercase hover:border-[#111111] focus:outline-none focus:border-[#111111] cursor-pointer shrink-0"
             >
               <option value="auto">
                 {detectedCurrencyMeta.code} {detectedCurrencyMeta.symbol}
@@ -276,19 +329,6 @@ export function Navbar({
               <option value="USD">USD ($)</option>
               <option value="GBP">GBP (£)</option>
             </select>
-
-            <button
-              type="button"
-              onClick={onOpenBag}
-              data-testid="navbar-bag-btn"
-              aria-label={`Open shopping bag, ${itemCount} item${itemCount === 1 ? '' : 's'}`}
-              className={`inline-flex items-center justify-center gap-1.5 h-9 px-2.5 sm:px-3.5 bg-[#111111] text-white text-[10px] sm:text-[11px] font-medium tracking-[0.1em] sm:tracking-[0.12em] uppercase leading-none hover:bg-[#2A2A2A] transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                bagPulsing ? 'animate-rfh-cart-pop' : ''
-              }`}
-            >
-              <ShoppingBag className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-              <span className="tabular-nums">Bag ({itemCount})</span>
-            </button>
           </div>
         </div>
       </header>
@@ -300,6 +340,7 @@ export function Navbar({
           role="dialog"
           aria-modal="true"
           aria-label="Belvaraw Raw Fashion Hub store menu"
+          data-testid="store-menu-drawer"
         >
           <div
             className="fixed inset-0 bg-black/45 animate-rfh-fade-in"
@@ -320,8 +361,9 @@ export function Navbar({
                   <span>Back to Menu</span>
                 </button>
               ) : (
-                <span className="font-display text-xs font-bold tracking-[0.22em] uppercase text-[#111111]">
-                  STORE MENU
+                <span className="inline-flex items-center gap-2.5 font-display text-xs font-bold tracking-[0.22em] uppercase text-[#111111]">
+                  <BelvarawLogo size="xs" tone="dark" />
+                  <span>BELVARAW MENU</span>
                 </span>
               )}
               <button
@@ -334,8 +376,8 @@ export function Navbar({
               </button>
             </div>
 
-            {/* Drawer Scroll Body */}
-            <div className="flex-1 overflow-y-auto px-6 py-6">
+            {/* Drawer Scroll Body — overscroll-contain keeps background page strictly stationary */}
+            <div className="flex-1 overflow-y-auto overscroll-contain px-6 py-6">
               {activeDepartmentSubMenu ? (
                 /* Dedicated Department Sub-Menu Page (Men / Women / Accessories) */
                 <div
@@ -676,8 +718,14 @@ export function Navbar({
                     </nav>
                   </div>
 
-                  {/* Bottom Utility Stack — Anchored Close to Sign In / Sign Up with Clear Space Below Accessories */}
-                  <div className="mt-auto pt-8 border-t border-[#EFEFEF] space-y-2">
+                  {/* Bottom Account & Order Stack — Generous Clear Space Below Shop Buttons */}
+                  <div
+                    data-testid="menu-account-section"
+                    className="mt-12 pt-9 border-t border-[#E0E0E0] space-y-2"
+                  >
+                    <p className="text-[10px] font-semibold tracking-[0.18em] uppercase text-[#737373] mb-2.5 px-1">
+                      My Account &amp; Orders
+                    </p>
                     <button
                       type="button"
                       onClick={() => {

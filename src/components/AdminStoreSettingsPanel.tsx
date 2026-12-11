@@ -1,10 +1,47 @@
-import React, { useEffect, useState } from 'react';
-import { AlertCircle, Globe, KeyRound, Mail, MapPin, Phone, Save, ShieldCheck, User as UserIcon } from 'lucide-react';
+import React, { useEffect, useRef, useState } from 'react';
+import {
+  AlertCircle,
+  CheckCircle2,
+  Film,
+  Globe,
+  KeyRound,
+  Link2,
+  Mail,
+  MapPin,
+  Phone,
+  RotateCcw,
+  Save,
+  ShieldCheck,
+  Tag,
+  Upload,
+  User as UserIcon,
+  X,
+} from 'lucide-react';
 import { useStore } from '../context/StoreContext';
-import type { AuthMethodKey, StoreCurrency } from '../types';
+import { auth } from '../firebase';
+import type {
+  AuthMethodKey,
+  SocialLinkEntry,
+  SocialPlatformId,
+  StoreCurrency,
+} from '../types';
 import { countEnabledAuthMethods, normalizeAuthMethodsConfig } from '../utils/authHelpers';
+import { normalizeStoreDiscountConfig } from '../utils/floatingBag';
+import {
+  DEFAULT_HERO_VIDEO_CONFIG,
+  normalizeHeroVideoConfig,
+  resolveHeroVideoSource,
+  validateHeroVideoUrl,
+} from '../utils/heroMedia';
 import { CURRENCY_META, formatCurrency } from '../utils/inventoryLogic';
 import { resolveLiveWebsiteUrl } from '../utils/mailConfig';
+import {
+  getVisibleSocialLinks,
+  normalizeSocialLinks,
+  sanitizeSocialUrl,
+  SOCIAL_PLATFORMS,
+} from '../utils/socialLinks';
+import { SocialLinksBar, SocialPlatformIcon } from './SocialLinksBar';
 
 const CURRENCY_OPTIONS: Array<{
   code: StoreCurrency;
@@ -19,7 +56,9 @@ const CURRENCY_OPTIONS: Array<{
 
 export function AdminStoreSettingsPanel() {
   const { storeSettings, updateStoreSettings, updateAuthMethodEnabled } = useStore();
-  const [activeSection, setActiveSection] = useState<'currency' | 'contact' | 'auth'>('currency');
+  const [activeSection, setActiveSection] = useState<'currency' | 'hero' | 'discount' | 'contact' | 'auth'>(
+    'currency'
+  );
   const [authToggleError, setAuthToggleError] = useState<string | null>(null);
   const [updatingMethod, setUpdatingMethod] = useState<AuthMethodKey | null>(null);
 
@@ -29,6 +68,17 @@ export function AdminStoreSettingsPanel() {
   const [currency, setCurrency] = useState<StoreCurrency>(storeSettings.currency);
   const [ngnRate, setNgnRate] = useState(String(storeSettings.exchangeRates.NGN));
   const [gbpRate, setGbpRate] = useState(String(storeSettings.exchangeRates.GBP));
+
+  const initialHero = normalizeHeroVideoConfig(storeSettings.contact.heroVideo);
+  const [heroVideoUrl, setHeroVideoUrl] = useState(initialHero.videoUrl);
+  const [heroEyebrow, setHeroEyebrow] = useState(initialHero.eyebrow);
+  const [heroHeadline, setHeroHeadline] = useState(initialHero.headline);
+  const [heroSubtitle, setHeroSubtitle] = useState(initialHero.subtitle);
+  const [heroSaving, setHeroSaving] = useState(false);
+  const [heroUploading, setHeroUploading] = useState(false);
+  const [heroError, setHeroError] = useState<string | null>(null);
+  const [heroSavedNotice, setHeroSavedNotice] = useState<string | null>(null);
+  const heroVideoFileInputRef = useRef<HTMLInputElement | null>(null);
 
   const [email, setEmail] = useState(storeSettings.contact.email);
   const [websiteUrl, setWebsiteUrl] = useState(storeSettings.contact.websiteUrl ?? '');
@@ -41,6 +91,19 @@ export function AdminStoreSettingsPanel() {
   const [instagramHandle, setInstagramHandle] = useState(storeSettings.contact.instagramHandle);
   const [twitterHandle, setTwitterHandle] = useState(storeSettings.contact.twitterHandle);
   const [tiktokHandle, setTiktokHandle] = useState(storeSettings.contact.tiktokHandle);
+  const [socialLinks, setSocialLinks] = useState<Record<SocialPlatformId, SocialLinkEntry>>(() =>
+    normalizeSocialLinks(storeSettings.contact.socialLinks)
+  );
+  const initialDiscount = normalizeStoreDiscountConfig(storeSettings.contact.storeDiscount);
+  const [discountEnabled, setDiscountEnabled] = useState(initialDiscount.enabled);
+  const [discountCode, setDiscountCode] = useState(initialDiscount.code);
+  const [discountPercentOff, setDiscountPercentOff] = useState(String(initialDiscount.percentOff));
+  const [discountLabel, setDiscountLabel] = useState(initialDiscount.label || 'VIP Surprise Reward');
+  const [discountSaving, setDiscountSaving] = useState(false);
+  const [discountSavedNotice, setDiscountSavedNotice] = useState<string | null>(null);
+  const [discountError, setDiscountError] = useState<string | null>(null);
+
+  const [contactSavedNotice, setContactSavedNotice] = useState<string | null>(null);
 
   const autoDetectedWebsiteUrl = resolveLiveWebsiteUrl();
 
@@ -48,6 +111,16 @@ export function AdminStoreSettingsPanel() {
     setCurrency(storeSettings.currency);
     setNgnRate(String(storeSettings.exchangeRates.NGN));
     setGbpRate(String(storeSettings.exchangeRates.GBP));
+    const syncedHero = normalizeHeroVideoConfig(storeSettings.contact.heroVideo);
+    setHeroVideoUrl(syncedHero.videoUrl);
+    setHeroEyebrow(syncedHero.eyebrow);
+    setHeroHeadline(syncedHero.headline);
+    setHeroSubtitle(syncedHero.subtitle);
+    const syncedDiscount = normalizeStoreDiscountConfig(storeSettings.contact.storeDiscount);
+    setDiscountEnabled(syncedDiscount.enabled);
+    setDiscountCode(syncedDiscount.code);
+    setDiscountPercentOff(String(syncedDiscount.percentOff));
+    setDiscountLabel(syncedDiscount.label || 'VIP Surprise Reward');
     setEmail(storeSettings.contact.email);
     setWebsiteUrl(storeSettings.contact.websiteUrl ?? '');
     setPhone(storeSettings.contact.phone);
@@ -59,6 +132,7 @@ export function AdminStoreSettingsPanel() {
     setInstagramHandle(storeSettings.contact.instagramHandle);
     setTwitterHandle(storeSettings.contact.twitterHandle);
     setTiktokHandle(storeSettings.contact.tiktokHandle);
+    setSocialLinks(normalizeSocialLinks(storeSettings.contact.socialLinks));
   }, [storeSettings]);
 
   const parsedRates = {
@@ -83,24 +157,130 @@ export function AdminStoreSettingsPanel() {
     });
   };
 
+  const buildContactPayload = (
+    nextSocialLinks: Record<SocialPlatformId, SocialLinkEntry>
+  ) => ({
+    ...storeSettings.contact,
+    email: email.trim() || 'rawmarket360@gmail.com',
+    websiteUrl: websiteUrl.trim() || undefined,
+    phone: phone.trim(),
+    whatsapp: whatsapp.trim(),
+    studioAddress: studioAddress.trim(),
+    cityCountry: cityCountry.trim() || 'Lagos, Nigeria',
+    businessHours: businessHours.trim(),
+    shippingOrigin: shippingOrigin.trim(),
+    instagramHandle: instagramHandle.trim(),
+    twitterHandle: twitterHandle.trim(),
+    tiktokHandle: tiktokHandle.trim(),
+    socialLinks: nextSocialLinks,
+  });
+
+  const handleSaveStoreDiscount = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setDiscountError(null);
+    setDiscountSavedNotice(null);
+
+    const cleanedCode = discountCode.trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '');
+    const parsedPct = Math.round(Number(discountPercentOff));
+    if (discountEnabled && cleanedCode.length < 3) {
+      setDiscountError('Enter a discount code with at least 3 letters or numbers (e.g. BELVARAW15).');
+      return;
+    }
+    if (discountEnabled && (!Number.isFinite(parsedPct) || parsedPct < 1 || parsedPct > 90)) {
+      setDiscountError('Discount percentage must be between 1% and 90%.');
+      return;
+    }
+
+    setDiscountSaving(true);
+    try {
+      const normalized = normalizeStoreDiscountConfig({
+        enabled: discountEnabled,
+        code: cleanedCode,
+        percentOff: Number.isFinite(parsedPct) ? parsedPct : 15,
+        label: discountLabel,
+        updatedAt: new Date().toISOString(),
+      });
+      await updateStoreSettings({
+        contact: {
+          storeDiscount: normalized,
+        },
+      });
+      setDiscountCode(normalized.code);
+      setDiscountEnabled(normalized.enabled);
+      setDiscountPercentOff(String(normalized.percentOff));
+      setDiscountSavedNotice(
+        normalized.enabled
+          ? `Discount code ${normalized.code} (${normalized.percentOff}% off) is now live in the floating bag surprise popup and bag checkout.`
+          : 'Store discount code disabled. Shoppers who trigger the bag surprise popup will see "Try again later — no discount code".'
+      );
+    } finally {
+      setDiscountSaving(false);
+    }
+  };
+
+  const handleToggleSocialButton = async (platformId: SocialPlatformId) => {
+    const currentEntry = socialLinks[platformId] ?? { enabled: false, url: '' };
+    const nextEnabled = !currentEntry.enabled;
+    const nextMap: Record<SocialPlatformId, SocialLinkEntry> = {
+      ...socialLinks,
+      [platformId]: {
+        enabled: nextEnabled,
+        url: nextEnabled ? currentEntry.url : '',
+      },
+    };
+    setSocialLinks(nextMap);
+    setContactSavedNotice(null);
+    await updateStoreSettings({
+      contact: buildContactPayload(nextMap),
+    });
+    setContactSavedNotice(
+      nextEnabled
+        ? 'Social button enabled and published live to the website footer.'
+        : 'Social button hidden from the website.'
+    );
+  };
+
+  const handleSocialUrlChange = (platformId: SocialPlatformId, nextUrl: string) => {
+    const trimmedHasContent = nextUrl.trim().length > 0;
+    setSocialLinks((prev) => ({
+      ...prev,
+      [platformId]: {
+        enabled: trimmedHasContent ? true : prev[platformId]?.enabled ?? false,
+        url: nextUrl,
+      },
+    }));
+    setContactSavedNotice(null);
+  };
+
+  const handleClearSocialLink = async (platformId: SocialPlatformId) => {
+    const nextMap: Record<SocialPlatformId, SocialLinkEntry> = {
+      ...socialLinks,
+      [platformId]: { enabled: false, url: '' },
+    };
+    setSocialLinks(nextMap);
+    await updateStoreSettings({
+      contact: buildContactPayload(nextMap),
+    });
+    setContactSavedNotice('Social link cleared and removed from the website.');
+  };
+
   const handleSaveContact = async (e: React.FormEvent) => {
     e.preventDefault();
+    const cleanedSocials = normalizeSocialLinks(socialLinks);
     await updateStoreSettings({
-      contact: {
-        email: email.trim() || 'rawmarket360@gmail.com',
-        websiteUrl: websiteUrl.trim() || undefined,
-        phone: phone.trim(),
-        whatsapp: whatsapp.trim(),
-        studioAddress: studioAddress.trim(),
-        cityCountry: cityCountry.trim() || 'Lagos, Nigeria',
-        businessHours: businessHours.trim(),
-        shippingOrigin: shippingOrigin.trim(),
-        instagramHandle: instagramHandle.trim(),
-        twitterHandle: twitterHandle.trim(),
-        tiktokHandle: tiktokHandle.trim(),
-      },
+      contact: buildContactPayload(cleanedSocials),
     });
+    setContactSavedNotice('Store contact details and social buttons saved live across the website.');
   };
+
+  const activeSocialPreview = getVisibleSocialLinks({
+    ...storeSettings.contact,
+    instagramHandle,
+    twitterHandle,
+    tiktokHandle,
+    whatsapp,
+    socialLinks,
+  });
 
   const handleToggleAuthMethod = async (method: AuthMethodKey, nextEnabled: boolean) => {
     setAuthToggleError(null);
@@ -111,6 +291,128 @@ export function AdminStoreSettingsPanel() {
       setAuthToggleError(
         result.error || 'At least one sign-in/sign-up method must remain enabled.'
       );
+    }
+  };
+
+  const heroValidation = validateHeroVideoUrl(heroVideoUrl);
+  const heroPreviewMedia = resolveHeroVideoSource(
+    heroValidation.ok ? heroValidation.normalizedUrl : DEFAULT_HERO_VIDEO_CONFIG.videoUrl
+  );
+
+  const handleSaveHeroVideo = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setHeroError(null);
+    setHeroSavedNotice(null);
+
+    const check = validateHeroVideoUrl(heroVideoUrl);
+    if (!check.ok || !check.normalizedUrl) {
+      setHeroError(check.error || 'Enter a valid YouTube, Vimeo, or MP4/WebM fashion video URL.');
+      return;
+    }
+
+    setHeroSaving(true);
+    try {
+      const normalized = normalizeHeroVideoConfig({
+        videoUrl: check.normalizedUrl,
+        eyebrow: heroEyebrow,
+        headline: heroHeadline,
+        subtitle: heroSubtitle,
+        updatedAt: new Date().toISOString(),
+      });
+      await updateStoreSettings({
+        contact: {
+          heroVideo: normalized,
+        },
+      });
+      setHeroVideoUrl(normalized.videoUrl);
+      setHeroSavedNotice(
+        `Hero fashion video (${check.providerLabel || 'Active'}) saved and published live to the storefront.`
+      );
+    } finally {
+      setHeroSaving(false);
+    }
+  };
+
+  const handleRestoreDefaultHero = async () => {
+    setHeroError(null);
+    setHeroSavedNotice(null);
+    setHeroSaving(true);
+    try {
+      const resetConfig = {
+        ...DEFAULT_HERO_VIDEO_CONFIG,
+        updatedAt: new Date().toISOString(),
+      };
+      await updateStoreSettings({
+        contact: {
+          heroVideo: resetConfig,
+        },
+      });
+      setHeroVideoUrl(resetConfig.videoUrl);
+      setHeroEyebrow(resetConfig.eyebrow);
+      setHeroHeadline(resetConfig.headline);
+      setHeroSubtitle(resetConfig.subtitle);
+      setHeroSavedNotice('Default Belvaraw runway campaign video restored live.');
+    } finally {
+      setHeroSaving(false);
+    }
+  };
+
+  const handleUploadHeroVideoFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+
+    setHeroError(null);
+    setHeroSavedNotice(null);
+
+    const maxBytes = 30 * 1024 * 1024;
+    if (file.size > maxBytes) {
+      setHeroError('Video file exceeds 30MB. Compress to MP4/WebM or paste a YouTube/Vimeo link.');
+      return;
+    }
+
+    setHeroUploading(true);
+    try {
+      const token = await auth.currentUser?.getIdToken().catch(() => null);
+      if (!token) {
+        setHeroError(
+          'Sign in with your verified Admin account to upload local video files, or paste any YouTube, Vimeo, or HTTPS MP4 video link below.'
+        );
+        return;
+      }
+
+      const res = await fetch('/api/media/hero-video', {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${token}`,
+          'Content-Type': file.type || 'video/mp4',
+        },
+        body: file,
+      });
+      const data = (await res.json()) as { ok?: boolean; url?: string; error?: string };
+      if (!res.ok || !data.ok || !data.url) {
+        setHeroError(data.error || 'Video upload failed. You can also paste a YouTube, Vimeo, or MP4 link.');
+        return;
+      }
+
+      const normalized = normalizeHeroVideoConfig({
+        videoUrl: data.url,
+        eyebrow: heroEyebrow,
+        headline: heroHeadline,
+        subtitle: heroSubtitle,
+        updatedAt: new Date().toISOString(),
+      });
+      await updateStoreSettings({
+        contact: {
+          heroVideo: normalized,
+        },
+      });
+      setHeroVideoUrl(normalized.videoUrl);
+      setHeroSavedNotice('Uploaded fashion video saved and published live to the storefront.');
+    } catch {
+      setHeroError('Network error while uploading video. Please try again or paste a video link.');
+    } finally {
+      setHeroUploading(false);
     }
   };
 
@@ -135,6 +437,41 @@ export function AdminStoreSettingsPanel() {
           <button
             type="button"
             role="tab"
+            data-testid="admin-settings-tab-hero"
+            aria-selected={activeSection === 'hero'}
+            onClick={() => {
+              setActiveSection('hero');
+              setHeroError(null);
+            }}
+            className={`px-4 py-2 text-sm font-medium transition-colors cursor-pointer ${
+              activeSection === 'hero'
+                ? 'bg-[#0A0A0A] text-white'
+                : 'text-[#334155] hover:bg-[#F1F5F9] hover:text-[#0A0A0A]'
+            }`}
+          >
+            Hero Fashion Video
+          </button>
+          <button
+            type="button"
+            role="tab"
+            data-testid="admin-settings-tab-discount"
+            aria-selected={activeSection === 'discount'}
+            onClick={() => {
+              setActiveSection('discount');
+              setDiscountError(null);
+            }}
+            className={`px-4 py-2 text-sm font-medium transition-colors cursor-pointer ${
+              activeSection === 'discount'
+                ? 'bg-[#0A0A0A] text-white'
+                : 'text-[#334155] hover:bg-[#F1F5F9] hover:text-[#0A0A0A]'
+            }`}
+          >
+            Discount Code ({discountEnabled && discountCode ? `${discountCode}` : 'Off'})
+          </button>
+          <button
+            type="button"
+            role="tab"
+            data-testid="admin-settings-tab-contact"
             aria-selected={activeSection === 'contact'}
             onClick={() => setActiveSection('contact')}
             className={`px-4 py-2 text-sm font-medium transition-colors cursor-pointer ${
@@ -143,7 +480,7 @@ export function AdminStoreSettingsPanel() {
                 : 'text-[#334155] hover:bg-[#F1F5F9] hover:text-[#0A0A0A]'
             }`}
           >
-            Flagship Studio Contact &amp; Socials
+            Flagship Studio Contact &amp; Socials ({activeSocialPreview.length})
           </button>
           <button
             type="button"
@@ -167,6 +504,410 @@ export function AdminStoreSettingsPanel() {
           Changes sync live across storefront &amp; daily branded emails
         </span>
       </div>
+
+      {/* 1C. Storewide Discount Code Setup (Connected to Floating Bag Surprise Popup & Checkout) */}
+      {activeSection === 'discount' && (
+        <section className="bg-white border border-[#E2E8F0] p-6 space-y-6">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-[#E2E8F0]">
+            <div>
+              <h2 className="font-display text-base font-semibold text-[#0A0A0A] flex items-center gap-2">
+                <Tag className="w-4 h-4 text-[#111111]" aria-hidden="true" />
+                <span>Store Discount Code &amp; Floating Bag Reward</span>
+              </h2>
+              <p className="text-sm text-[#475569] mt-1">
+                Configure an active store discount code. When shoppers tap the moveable floating bag 7 times, they unlock this code — or see &ldquo;Try again later — no discount code&rdquo; when disabled.
+              </p>
+            </div>
+            <span
+              className={`text-xs font-mono uppercase tracking-[0.12em] px-3 py-1.5 border self-start sm:self-auto ${
+                discountEnabled && discountCode
+                  ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                  : 'bg-[#F8FAFC] text-[#64748B] border-[#CBD5E1]'
+              }`}
+            >
+              {discountEnabled && discountCode ? `${discountCode} · ${discountPercentOff}% OFF` : 'No Active Code'}
+            </span>
+          </div>
+
+          {discountError && (
+            <div role="alert" className="p-3.5 bg-red-50 border border-red-200 text-red-800 text-xs flex items-start gap-2.5">
+              <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
+              <span>{discountError}</span>
+            </div>
+          )}
+
+          {discountSavedNotice && (
+            <div
+              role="status"
+              data-testid="admin-discount-saved-notice"
+              className="p-3.5 bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs flex items-center gap-2.5"
+            >
+              <CheckCircle2 className="w-4 h-4 shrink-0" aria-hidden="true" />
+              <span>{discountSavedNotice}</span>
+            </div>
+          )}
+
+          <form onSubmit={handleSaveStoreDiscount} className="space-y-5 max-w-2xl">
+            <div className="flex items-center justify-between p-4 border border-[#E2E8F0] bg-[#F8FAFC]">
+              <div>
+                <p className="text-sm font-semibold text-[#0A0A0A]">Enable Store Discount Code</p>
+                <p className="text-xs text-[#64748B] mt-0.5">
+                  Turn ON to reveal this promo code when shoppers unlock the floating bag reward and allow redemption in bag checkout.
+                </p>
+              </div>
+              <button
+                type="button"
+                role="switch"
+                data-testid="admin-discount-enabled-toggle"
+                aria-checked={discountEnabled}
+                onClick={() => {
+                  setDiscountEnabled((prev) => !prev);
+                  setDiscountSavedNotice(null);
+                  setDiscountError(null);
+                }}
+                className={`relative inline-flex h-7 w-12 items-center border transition-colors cursor-pointer shrink-0 ${
+                  discountEnabled
+                    ? 'bg-[#0A0A0A] border-[#0A0A0A]'
+                    : 'bg-[#E2E8F0] border-[#CBD5E1]'
+                }`}
+              >
+                <span
+                  className={`inline-block h-5 w-5 bg-white transition-transform ${
+                    discountEnabled ? 'translate-x-6' : 'translate-x-1'
+                  }`}
+                />
+              </button>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <label
+                  htmlFor="admin-discount-code-input"
+                  className="block text-xs font-semibold uppercase tracking-[0.12em] text-[#334155] mb-1.5"
+                >
+                  Promo Code
+                </label>
+                <input
+                  id="admin-discount-code-input"
+                  data-testid="admin-discount-code-input"
+                  type="text"
+                  value={discountCode}
+                  onChange={(e) => {
+                    setDiscountCode(e.target.value.toUpperCase());
+                    setDiscountSavedNotice(null);
+                    setDiscountError(null);
+                  }}
+                  placeholder="BELVARAW15"
+                  className="w-full h-11 px-3.5 border border-[#CBD5E1] bg-white text-sm font-mono uppercase tracking-[0.14em] text-[#0A0A0A] focus:outline-none focus:border-[#0A0A0A]"
+                />
+              </div>
+
+              <div>
+                <label
+                  htmlFor="admin-discount-percent-input"
+                  className="block text-xs font-semibold uppercase tracking-[0.12em] text-[#334155] mb-1.5"
+                >
+                  Percentage Off (%)
+                </label>
+                <input
+                  id="admin-discount-percent-input"
+                  data-testid="admin-discount-percent-input"
+                  type="number"
+                  min={1}
+                  max={90}
+                  value={discountPercentOff}
+                  onChange={(e) => {
+                    setDiscountPercentOff(e.target.value);
+                    setDiscountSavedNotice(null);
+                    setDiscountError(null);
+                  }}
+                  className="w-full h-11 px-3.5 border border-[#CBD5E1] bg-white text-sm font-mono text-[#0A0A0A] focus:outline-none focus:border-[#0A0A0A]"
+                />
+              </div>
+            </div>
+
+            <div>
+              <label
+                htmlFor="admin-discount-label-input"
+                className="block text-xs font-semibold uppercase tracking-[0.12em] text-[#334155] mb-1.5"
+              >
+                Reward Headline Label
+              </label>
+              <input
+                id="admin-discount-label-input"
+                type="text"
+                value={discountLabel}
+                onChange={(e) => {
+                  setDiscountLabel(e.target.value);
+                  setDiscountSavedNotice(null);
+                }}
+                placeholder="VIP Surprise Reward"
+                className="w-full h-11 px-3.5 border border-[#CBD5E1] bg-white text-sm text-[#0A0A0A] focus:outline-none focus:border-[#0A0A0A]"
+              />
+            </div>
+
+            <div className="flex flex-wrap items-center gap-3">
+              <button
+                type="submit"
+                disabled={discountSaving}
+                data-testid="admin-save-discount-btn"
+                className="inline-flex items-center gap-2 h-11 px-6 bg-[#0A0A0A] text-white text-xs font-semibold uppercase tracking-[0.16em] hover:bg-[#1E293B] transition-colors cursor-pointer disabled:opacity-60"
+              >
+                <Save className="w-4 h-4" aria-hidden="true" />
+                <span>{discountSaving ? 'Saving...' : 'Save Discount Settings'}</span>
+              </button>
+            </div>
+          </form>
+        </section>
+      )}
+
+      {/* 1B. Storefront Hero Fashion Video Manager */}
+      {activeSection === 'hero' && (
+        <section className="bg-white border border-[#E2E8F0] p-6 space-y-6">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-[#E2E8F0]">
+            <div>
+              <h2 className="font-display text-base font-semibold text-[#0A0A0A] flex items-center gap-2">
+                <Film className="w-4 h-4 text-[#111111]" aria-hidden="true" />
+                <span>Storefront Hero Fashion Video</span>
+              </h2>
+              <p className="text-sm text-[#475569] mt-1">
+                Embed a YouTube or Vimeo fashion runway film, paste a direct MP4/WebM URL, or upload a video file from your device. Changes go live immediately on the main storefront hero banner.
+              </p>
+            </div>
+            <span className="text-xs font-mono uppercase tracking-[0.12em] text-[#111111] bg-[#F8FAFC] px-3 py-1.5 border border-[#CBD5E1] self-start sm:self-auto">
+              {heroPreviewMedia.providerLabel}
+            </span>
+          </div>
+
+          {heroError && (
+            <div
+              role="alert"
+              className="p-3.5 bg-red-50 border border-red-200 text-red-800 text-xs flex items-start gap-2.5"
+            >
+              <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
+              <span>{heroError}</span>
+            </div>
+          )}
+
+          {heroSavedNotice && (
+            <div
+              role="status"
+              data-testid="hero-video-saved-notice"
+              className="p-3.5 bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs flex items-center gap-2.5"
+            >
+              <CheckCircle2 className="w-4 h-4 shrink-0" aria-hidden="true" />
+              <span>{heroSavedNotice}</span>
+            </div>
+          )}
+
+          <div className="grid grid-cols-1 xl:grid-cols-12 gap-6">
+            {/* Left Form */}
+            <form onSubmit={handleSaveHeroVideo} className="xl:col-span-7 space-y-5">
+              <div>
+                <div className="flex items-center justify-between gap-2 mb-1.5">
+                  <label
+                    htmlFor="admin-hero-video-url"
+                    className="block text-xs font-semibold uppercase tracking-[0.12em] text-[#334155]"
+                  >
+                    Fashion Video URL (YouTube, Vimeo, or MP4/WebM)
+                  </label>
+                  <span className="text-[11px] font-mono text-[#64748B]">
+                    {heroValidation.ok ? heroValidation.providerLabel : 'Invalid URL'}
+                  </span>
+                </div>
+                <input
+                  id="admin-hero-video-url"
+                  data-testid="admin-hero-video-url"
+                  type="text"
+                  value={heroVideoUrl}
+                  onChange={(e) => {
+                    setHeroVideoUrl(e.target.value);
+                    setHeroError(null);
+                    setHeroSavedNotice(null);
+                  }}
+                  placeholder="https://youtu.be/... or https://vimeo.com/... or https://.../runway.mp4"
+                  className="w-full h-11 px-3.5 border border-[#CBD5E1] bg-white text-sm text-[#0A0A0A] font-mono focus:outline-none focus:border-[#0A0A0A]"
+                />
+                <p className="text-xs text-[#64748B] mt-1.5">
+                  YouTube and Vimeo links automatically play muted, full-bleed, and looping with zero controls.
+                </p>
+              </div>
+
+              {/* Device Upload & Default Preset Controls */}
+              <div className="flex flex-wrap items-center gap-2.5">
+                <input
+                  ref={heroVideoFileInputRef}
+                  type="file"
+                  accept="video/mp4,video/webm,video/quicktime"
+                  onChange={handleUploadHeroVideoFile}
+                  className="hidden"
+                />
+                <button
+                  type="button"
+                  disabled={heroUploading}
+                  onClick={() => heroVideoFileInputRef.current?.click()}
+                  className="inline-flex items-center gap-2 h-10 px-4 border border-[#0A0A0A] bg-white text-[#0A0A0A] text-xs font-semibold uppercase tracking-[0.12em] hover:bg-[#F8FAFC] transition-colors cursor-pointer disabled:opacity-60"
+                >
+                  <Upload className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>{heroUploading ? 'Uploading Video...' : 'Upload MP4 / WebM'}</span>
+                </button>
+                <button
+                  type="button"
+                  disabled={heroSaving}
+                  onClick={handleRestoreDefaultHero}
+                  className="inline-flex items-center gap-1.5 h-10 px-4 border border-[#CBD5E1] bg-white text-[#334155] text-xs font-medium hover:border-[#0A0A0A] hover:text-[#0A0A0A] transition-colors cursor-pointer disabled:opacity-60"
+                >
+                  <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>Restore Default Runway Film</span>
+                </button>
+              </div>
+
+              {/* Overlay Words Displayed in Front of Video */}
+              <div className="pt-4 border-t border-[#E2E8F0] space-y-4">
+                <p className="text-xs font-semibold uppercase tracking-[0.14em] text-[#0A0A0A]">
+                  Words Displayed In Front of Video
+                </p>
+
+                <div>
+                  <label
+                    htmlFor="admin-hero-eyebrow"
+                    className="block text-xs font-medium text-[#334155] mb-1"
+                  >
+                    Top Eyebrow Label
+                  </label>
+                  <input
+                    id="admin-hero-eyebrow"
+                    data-testid="admin-hero-eyebrow"
+                    type="text"
+                    maxLength={90}
+                    value={heroEyebrow}
+                    onChange={(e) => {
+                      setHeroEyebrow(e.target.value);
+                      setHeroSavedNotice(null);
+                    }}
+                    className="w-full h-10 px-3 border border-[#CBD5E1] bg-white text-sm text-[#0A0A0A] focus:outline-none focus:border-[#0A0A0A]"
+                  />
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="admin-hero-headline"
+                    className="block text-xs font-medium text-[#334155] mb-1"
+                  >
+                    Hero Headline
+                  </label>
+                  <input
+                    id="admin-hero-headline"
+                    data-testid="admin-hero-headline"
+                    type="text"
+                    maxLength={120}
+                    value={heroHeadline}
+                    onChange={(e) => {
+                      setHeroHeadline(e.target.value);
+                      setHeroSavedNotice(null);
+                    }}
+                    className="w-full h-10 px-3 border border-[#CBD5E1] bg-white text-sm text-[#0A0A0A] focus:outline-none focus:border-[#0A0A0A]"
+                  />
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="admin-hero-subtitle"
+                    className="block text-xs font-medium text-[#334155] mb-1"
+                  >
+                    Hero Subtitle
+                  </label>
+                  <textarea
+                    id="admin-hero-subtitle"
+                    data-testid="admin-hero-subtitle"
+                    rows={3}
+                    maxLength={240}
+                    value={heroSubtitle}
+                    onChange={(e) => {
+                      setHeroSubtitle(e.target.value);
+                      setHeroSavedNotice(null);
+                    }}
+                    className="w-full p-3 border border-[#CBD5E1] bg-white text-sm text-[#0A0A0A] focus:outline-none focus:border-[#0A0A0A]"
+                  />
+                </div>
+              </div>
+
+              <div className="pt-2">
+                <button
+                  type="submit"
+                  data-testid="save-hero-video-btn"
+                  disabled={heroSaving || heroUploading || !heroValidation.ok}
+                  className="inline-flex items-center gap-2 h-11 px-6 bg-[#0A0A0A] text-white text-xs font-semibold uppercase tracking-[0.14em] hover:bg-[#262626] transition-colors cursor-pointer disabled:opacity-50"
+                >
+                  <Save className="w-4 h-4" aria-hidden="true" />
+                  <span>{heroSaving ? 'Saving Live...' : 'Save Hero Fashion Video'}</span>
+                </button>
+              </div>
+            </form>
+
+            {/* Right Live Preview */}
+            <div className="xl:col-span-5 space-y-2.5">
+              <p className="text-xs font-semibold uppercase tracking-[0.14em] text-[#475569]">
+                Live Storefront Hero Preview
+              </p>
+              <div className="relative w-full aspect-[4/5] sm:aspect-[16/11] bg-[#0A0A0A] overflow-hidden border border-[#1E293B]">
+                <img
+                  src={DEFAULT_HERO_VIDEO_CONFIG.posterUrl}
+                  alt=""
+                  aria-hidden="true"
+                  className="absolute inset-0 w-full h-full object-cover"
+                />
+                {heroPreviewMedia.kind === 'native' ? (
+                  <video
+                    key={heroPreviewMedia.src}
+                    poster={DEFAULT_HERO_VIDEO_CONFIG.posterUrl}
+                    autoPlay
+                    muted
+                    loop
+                    playsInline
+                    className="absolute inset-0 w-full h-full object-cover"
+                  >
+                    {heroPreviewMedia.isDefault ? (
+                      <>
+                        <source src="/assets/hero-campaign.webm" type="video/webm" />
+                        <source src="/assets/hero-campaign.mp4" type="video/mp4" />
+                      </>
+                    ) : (
+                      <source src={heroPreviewMedia.src} />
+                    )}
+                  </video>
+                ) : (
+                  <iframe
+                    key={heroPreviewMedia.embedUrl}
+                    src={heroPreviewMedia.embedUrl}
+                    title="Hero fashion video preview"
+                    allow="autoplay; fullscreen; picture-in-picture"
+                    className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 min-w-full min-h-full w-[177.78%] h-[177.78%] border-0 pointer-events-none"
+                  />
+                )}
+                <div
+                  className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/30 to-black/20 pointer-events-none"
+                  aria-hidden="true"
+                />
+                <div className="relative z-10 h-full p-5 flex flex-col justify-end">
+                  <p className="text-[9px] font-medium tracking-[0.24em] uppercase text-white/80 mb-2">
+                    {heroEyebrow.trim() || DEFAULT_HERO_VIDEO_CONFIG.eyebrow}
+                  </p>
+                  <p className="font-display text-xl sm:text-2xl font-semibold text-white leading-tight">
+                    {heroHeadline.trim() || DEFAULT_HERO_VIDEO_CONFIG.headline}
+                  </p>
+                  <p className="mt-2 text-xs text-white/80 line-clamp-3 leading-relaxed">
+                    {heroSubtitle.trim() || DEFAULT_HERO_VIDEO_CONFIG.subtitle}
+                  </p>
+                </div>
+              </div>
+              <p className="text-[11px] text-[#64748B] leading-relaxed">
+                Displays full-width on the main storefront page beneath the centered RAW FASHION HUB header with no direction buttons.
+              </p>
+            </div>
+          </div>
+        </section>
+      )}
 
       {/* 1. Store Pricing Currency Configuration (₦ / $ / £) */}
       {activeSection === 'currency' && (
@@ -405,52 +1146,162 @@ export function AdminStoreSettingsPanel() {
             </div>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-            <div>
-              <label htmlFor="contact-ig" className="block text-sm font-medium text-[#0A0A0A] mb-1.5">
-                Instagram Handle
-              </label>
-              <input
-                id="contact-ig"
-                type="text"
-                value={instagramHandle}
-                onChange={(e) => setInstagramHandle(e.target.value)}
-                className="w-full h-10 px-3 border border-[#CBD5E1] text-sm text-[#0A0A0A] focus:outline-none focus:border-[#1D4ED8]"
-              />
+          {/* Social Media Links & Website Buttons Manager */}
+          <div className="pt-4 border-t border-[#E2E8F0] space-y-4">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <div>
+                <h3 className="font-display text-sm font-semibold text-[#0A0A0A] flex items-center gap-2">
+                  <Link2 className="w-4 h-4 text-[#1D4ED8]" aria-hidden="true" />
+                  <span>Website Social Links &amp; Buttons</span>
+                </h3>
+                <p className="text-xs text-[#475569] mt-1">
+                  Paste your social profile link or turn on any platform button below. Whenever a link is provided or a button is enabled, that social button appears automatically in the website footer and Contact page.
+                </p>
+              </div>
+              <span
+                data-testid="admin-active-socials-count"
+                className="text-xs font-mono font-semibold text-[#0A0A0A] bg-[#F8FAFC] px-3 py-1.5 border border-[#CBD5E1] self-start sm:self-auto shrink-0"
+              >
+                {activeSocialPreview.length} Visible on Website
+              </span>
             </div>
-            <div>
-              <label htmlFor="contact-x" className="block text-sm font-medium text-[#0A0A0A] mb-1.5">
-                X (Twitter) Handle
-              </label>
-              <input
-                id="contact-x"
-                type="text"
-                value={twitterHandle}
-                onChange={(e) => setTwitterHandle(e.target.value)}
-                className="w-full h-10 px-3 border border-[#CBD5E1] text-sm text-[#0A0A0A] focus:outline-none focus:border-[#1D4ED8]"
-              />
+
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
+              {SOCIAL_PLATFORMS.map((platform) => {
+                const entry = socialLinks[platform.id] ?? { enabled: false, url: '' };
+                const validUrl = sanitizeSocialUrl(platform.id, entry.url);
+                const isVisibleOnSite = entry.enabled || Boolean(validUrl);
+
+                return (
+                  <div
+                    key={platform.id}
+                    data-testid={`admin-social-card-${platform.id}`}
+                    className={`p-4 border transition-colors space-y-3 ${
+                      isVisibleOnSite
+                        ? 'border-[#0A0A0A] bg-[#FAFAFA]'
+                        : 'border-[#E2E8F0] bg-white'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-3">
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <div
+                          className={`w-8 h-8 flex items-center justify-center border shrink-0 ${
+                            isVisibleOnSite
+                              ? 'bg-[#0A0A0A] text-white border-[#0A0A0A]'
+                              : 'bg-[#F8FAFC] text-[#64748B] border-[#CBD5E1]'
+                          }`}
+                        >
+                          <SocialPlatformIcon platform={platform.id} className="w-4 h-4" />
+                        </div>
+                        <div className="min-w-0">
+                          <p className="text-sm font-semibold text-[#0A0A0A] leading-tight">
+                            {platform.label}
+                          </p>
+                          <p className="text-[11px] text-[#64748B] mt-0.5">
+                            {isVisibleOnSite ? 'Showing on website' : 'Hidden on website'}
+                          </p>
+                        </div>
+                      </div>
+
+                      <div className="flex items-center gap-2 shrink-0">
+                        <button
+                          type="button"
+                          role="switch"
+                          aria-checked={isVisibleOnSite}
+                          aria-label={`Enable ${platform.label} social button`}
+                          data-testid={`admin-social-toggle-${platform.id}`}
+                          onClick={() => handleToggleSocialButton(platform.id)}
+                          className={`relative inline-flex h-6 w-11 items-center border transition-colors cursor-pointer ${
+                            isVisibleOnSite
+                              ? 'bg-[#0A0A0A] border-[#0A0A0A]'
+                              : 'bg-[#E2E8F0] border-[#CBD5E1]'
+                          }`}
+                        >
+                          <span
+                            className={`inline-block h-4 w-4 bg-white transition-transform ${
+                              isVisibleOnSite ? 'translate-x-5.5' : 'translate-x-1'
+                            }`}
+                          />
+                        </button>
+                      </div>
+                    </div>
+
+                    <div className="relative">
+                      <label htmlFor={`social-url-${platform.id}`} className="sr-only">
+                        {platform.label} link or handle
+                      </label>
+                      <input
+                        id={`social-url-${platform.id}`}
+                        data-testid={`admin-social-input-${platform.id}`}
+                        type="text"
+                        value={entry.url}
+                        onChange={(e) => handleSocialUrlChange(platform.id, e.target.value)}
+                        placeholder={platform.placeholder}
+                        className="w-full h-9 pl-3 pr-8 border border-[#CBD5E1] bg-white text-xs text-[#0A0A0A] placeholder:text-[#94A3B8] focus:outline-none focus:border-[#0A0A0A]"
+                      />
+                      {entry.url && (
+                        <button
+                          type="button"
+                          onClick={() => handleClearSocialLink(platform.id)}
+                          aria-label={`Clear ${platform.label} link`}
+                          className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#64748B] hover:text-[#0A0A0A] cursor-pointer"
+                        >
+                          <X className="w-3.5 h-3.5" />
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
             </div>
-            <div>
-              <label htmlFor="contact-tt" className="block text-sm font-medium text-[#0A0A0A] mb-1.5">
-                TikTok Handle
-              </label>
-              <input
-                id="contact-tt"
-                type="text"
-                value={tiktokHandle}
-                onChange={(e) => setTiktokHandle(e.target.value)}
-                className="w-full h-10 px-3 border border-[#CBD5E1] text-sm text-[#0A0A0A] focus:outline-none focus:border-[#1D4ED8]"
-              />
+
+            {/* Live Footer Button Preview */}
+            <div className="bg-[#0A0A0A] text-white p-4 border border-[#1E293B] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div>
+                <p className="text-[10px] font-mono uppercase tracking-[0.2em] text-white/55">
+                  Live Black Footer Preview
+                </p>
+                <p className="text-xs text-white/75 mt-0.5">
+                  {activeSocialPreview.length > 0
+                    ? `${activeSocialPreview.length} social ${activeSocialPreview.length === 1 ? 'button' : 'buttons'} active on your website.`
+                    : 'No social buttons enabled yet — add a link or toggle any platform above.'}
+                </p>
+              </div>
+              {activeSocialPreview.length > 0 && (
+                <SocialLinksBar
+                  contact={{
+                    ...storeSettings.contact,
+                    instagramHandle,
+                    twitterHandle,
+                    tiktokHandle,
+                    whatsapp,
+                    socialLinks,
+                  }}
+                  variant="dark"
+                />
+              )}
             </div>
           </div>
+
+          {contactSavedNotice && (
+            <div
+              role="status"
+              data-testid="admin-contact-saved-notice"
+              className="p-3.5 border border-emerald-200 bg-emerald-50 text-xs font-medium text-emerald-800 flex items-center gap-2"
+            >
+              <CheckCircle2 className="w-4 h-4 shrink-0" aria-hidden="true" />
+              <span>{contactSavedNotice}</span>
+            </div>
+          )}
 
           <div className="pt-2 flex justify-end">
             <button
               type="submit"
+              data-testid="admin-save-contact-btn"
               className="h-11 px-6 bg-[#1D4ED8] text-white text-sm font-semibold hover:bg-[#1E40AF] inline-flex items-center gap-2 transition-colors cursor-pointer"
             >
               <Save className="w-4 h-4" aria-hidden="true" />
-              Save Store Contact Info
+              Save Store Contact &amp; Social Links
             </button>
           </div>
         </form>

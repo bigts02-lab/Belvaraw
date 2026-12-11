@@ -274,6 +274,40 @@ export interface CurrencyRates {
   GBP: number;
 }
 
+export type SocialPlatformId =
+  | 'instagram'
+  | 'tiktok'
+  | 'twitter'
+  | 'facebook'
+  | 'youtube'
+  | 'whatsapp'
+  | 'pinterest'
+  | 'snapchat';
+
+export interface SocialLinkEntry {
+  enabled: boolean;
+  url: string;
+}
+
+export type StoreSocialLinks = Partial<Record<SocialPlatformId, SocialLinkEntry>>;
+
+export interface HeroVideoConfig {
+  videoUrl: string;
+  posterUrl?: string;
+  eyebrow?: string;
+  headline?: string;
+  subtitle?: string;
+  updatedAt?: string;
+}
+
+export interface StoreDiscountConfig {
+  enabled: boolean;
+  code: string;
+  percentOff: number;
+  label?: string;
+  updatedAt?: string;
+}
+
 export interface StoreContactInfo {
   email: string;
   phone: string;
@@ -285,8 +319,11 @@ export interface StoreContactInfo {
   instagramHandle: string;
   twitterHandle: string;
   tiktokHandle: string;
+  socialLinks?: StoreSocialLinks;
   websiteUrl?: string;
   noReply?: import('./utils/mailConfig').WebsiteNoReplyConfig;
+  heroVideo?: HeroVideoConfig;
+  storeDiscount?: StoreDiscountConfig;
 }
 
 export interface PaymentProviderConfig {

@@ -2,6 +2,7 @@
 
 @theme {
   --font-display: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-editorial: "Cormorant Garamond", Georgia, "Times New Roman", serif;
   --font-sans: "DM Sans", -apple-system, BlinkMacSystemFont, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
 }
@@ -412,6 +413,61 @@
   transform-origin: left;
 }
 
+@keyframes rfhBagTapBounce {
+  0% {
+    transform: scale(1);
+  }
+  28% {
+    transform: scale(0.88) rotate(-5deg);
+  }
+  65% {
+    transform: scale(1.12) rotate(3deg);
+  }
+  100% {
+    transform: scale(1) rotate(0deg);
+  }
+}
+
+@keyframes rfhBagRipple {
+  0% {
+    transform: scale(0.75);
+    opacity: 0.9;
+  }
+  100% {
+    transform: scale(2.35);
+    opacity: 0;
+  }
+}
+
+@keyframes rfhBagSparkle {
+  0% {
+    transform: translate(0, 0) scale(0.4) rotate(0deg);
+    opacity: 1;
+  }
+  60% {
+    opacity: 1;
+  }
+  100% {
+    transform: translate(var(--rfh-tx, 0px), var(--rfh-ty, -28px)) scale(1.1) rotate(135deg);
+    opacity: 0;
+  }
+}
+
+.animate-rfh-bag-tap {
+  animation: rfhBagTapBounce 0.36s cubic-bezier(0.22, 1, 0.36, 1) both;
+  will-change: transform;
+}
+
+.animate-rfh-bag-ripple {
+  animation: rfhBagRipple 0.62s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  will-change: transform, opacity;
+}
+
+.animate-rfh-bag-sparkle {
+  animation: rfhBagSparkle 0.72s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  will-change: transform, opacity;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .animate-rfh-kenburns,
   .animate-rfh-fade-up,
@@ -431,6 +487,9 @@
   .animate-rfh-hero-reveal,
   .animate-rfh-heart-bounce,
   .animate-rfh-ambient-glow,
+  .animate-rfh-bag-tap,
+  .animate-rfh-bag-ripple,
+  .animate-rfh-bag-sparkle,
   .rfh-scroll-reveal {
     animation: none !important;
     transition: none !important;
@@ -438,4 +497,5 @@
     transform: none !important;
   }
 }
+
 

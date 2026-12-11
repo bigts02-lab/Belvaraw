@@ -59,7 +59,7 @@ export function ComboBuilderSection({
     containerRef: sectionRef,
     imageCount: activeGallery.length,
     staggerOffset: 0,
-    autoIntervalMs: 3800,
+    autoIntervalMs: 12000,
   });
 
   const [includeTop, setIncludeTop] = useState(true);

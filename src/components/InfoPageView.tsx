@@ -22,8 +22,10 @@ import {
 } from '../utils/inventoryLogic';
 import { INFO_PAGES, type InfoPageSlug } from '../utils/infoPages';
 import { isStoreReviewsEnabled } from '../utils/sitemap';
+import { getVisibleSocialLinks } from '../utils/socialLinks';
 import type { AppView } from './Navbar';
 import { PageConnectStrip } from './PageConnectStrip';
+import { SocialLinksBar } from './SocialLinksBar';
 
 interface InfoPageViewProps {
   page: InfoPageSlug;
@@ -637,15 +639,17 @@ export function InfoPageView({
                   <p className="text-xs text-[#525252]">WhatsApp: {contact.whatsapp}</p>
                 </div>
 
-                <div className="p-6 border border-[#EFEFEF] space-y-2">
+                <div className="p-6 border border-[#EFEFEF] space-y-2.5">
                   <p className="text-[10px] font-semibold tracking-[0.2em] uppercase text-[#737373] flex items-center gap-2">
                     <Clock className="w-3.5 h-3.5 text-[#111111]" aria-hidden="true" />
-                    Studio Hours &amp; Socials
+                    Studio Hours
                   </p>
                   <p className="text-sm text-[#111111]">{contact.businessHours}</p>
-                  <p className="text-[11px] font-mono text-[#525252] pt-1">
-                    IG: {contact.instagramHandle} · X: {contact.twitterHandle} · TT: {contact.tiktokHandle}
-                  </p>
+                  {getVisibleSocialLinks(contact).length > 0 && (
+                    <div className="pt-2">
+                      <SocialLinksBar contact={contact} variant="light" showLabels />
+                    </div>
+                  )}
                 </div>
               </div>
 

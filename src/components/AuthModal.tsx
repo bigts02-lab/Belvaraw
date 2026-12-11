@@ -14,6 +14,7 @@ import {
   X,
 } from 'lucide-react';
 import { useStore } from '../context/StoreContext';
+import { useBodyScrollLock } from '../hooks/useBodyScrollLock';
 import { ADMIN_EMAIL } from '../firebase';
 import {
   isValidEmailAddress,
@@ -79,6 +80,8 @@ export function AuthModal({
   const [infoMsg, setInfoMsg] = useState<string | null>(null);
 
   const activeEmailMethod = resolveActiveEmailAuthMethod(authMethods, preferredEmailMethod);
+
+  useBodyScrollLock(open);
 
   useEffect(() => {
     if (!open) return;
@@ -361,7 +364,7 @@ export function AuthModal({
           </button>
         </div>
 
-        <div className="p-6 max-h-[82vh] overflow-y-auto">
+        <div className="p-6 max-h-[82vh] overflow-y-auto overscroll-contain">
           {user ? (
             /* Signed-In Account Overview */
             <div className="space-y-5">

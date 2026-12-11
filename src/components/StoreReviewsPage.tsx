@@ -5,7 +5,6 @@ import type { InfoPageSlug } from '../utils/infoPages';
 import { computeReviewStats } from '../utils/reviewsLogic';
 import { isStoreReviewsEnabled } from '../utils/sitemap';
 import type { AppView } from './Navbar';
-import { PageConnectStrip } from './PageConnectStrip';
 import { ReviewsSection } from './ReviewsSection';
 
 interface StoreReviewsPageProps {
@@ -175,11 +174,6 @@ export function StoreReviewsPage({
         </section>
       )}
 
-      <PageConnectStrip
-        currentPageKey="reviews"
-        onNavigate={onNavigate}
-        onOpenInfoPage={onOpenInfoPage}
-      />
     </main>
   );
 }

@@ -1,6 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { computeScrollAutoImageIndex, computeScrollProgress } from './scrollGallery';
+import {
+  computeScrollAutoImageIndex,
+  computeScrollProgress,
+  SCROLL_IMAGE_MIN_CHANGE_INTERVAL_MS,
+  shouldCommitImageAdvance,
+} from './scrollGallery';
 
 test('computeScrollProgress clamps between 0 and 1 across viewport travel', () => {
   assert.equal(computeScrollProgress(900, 400, 900), 0);
@@ -12,21 +17,51 @@ test('computeScrollProgress clamps between 0 and 1 across viewport travel', () =
   assert.equal(mid, 0.5);
 });
 
-test('computeScrollAutoImageIndex advances images as user scrolls through section', () => {
-  const seen = new Set<number>();
-  for (let top = 850; top >= -350; top -= 150) {
+test('computeScrollAutoImageIndex changes calmly rather than rapidly cycling on scroll', () => {
+  let transitions = 0;
+  let prev = computeScrollAutoImageIndex({
+    rectTop: 850,
+    rectHeight: 450,
+    viewportHeight: 900,
+    imageCount: 4,
+    staggerOffset: 0,
+    autoTick: 0,
+  });
+
+  for (let top = 750; top >= -350; top -= 100) {
     const idx = computeScrollAutoImageIndex({
       rectTop: top,
       rectHeight: 450,
       viewportHeight: 900,
-      imageCount: 3,
+      imageCount: 4,
       staggerOffset: 0,
       autoTick: 0,
     });
-    assert.ok(idx >= 0 && idx < 3);
-    seen.add(idx);
+    assert.ok(idx >= 0 && idx < 4);
+    if (idx !== prev) {
+      transitions += 1;
+      prev = idx;
+    }
   }
-  assert.equal(seen.size, 3, 'Scrolling across the section should visit all 3 images');
+
+  // Calm scroll pass should transition gently (1 to 2 times max), never rapidly flickering 4+ times
+  assert.ok(
+    transitions >= 1 && transitions <= 2,
+    `Expected 1-2 calm transitions across full viewport scroll, got ${transitions}`
+  );
+});
+
+test('shouldCommitImageAdvance enforces cooldown between rapid scroll changes', () => {
+  assert.equal(shouldCommitImageAdvance(0, 1000), true);
+  assert.equal(shouldCommitImageAdvance(1000, 1500), false);
+  assert.equal(
+    shouldCommitImageAdvance(1000, 1000 + SCROLL_IMAGE_MIN_CHANGE_INTERVAL_MS - 1),
+    false
+  );
+  assert.equal(
+    shouldCommitImageAdvance(1000, 1000 + SCROLL_IMAGE_MIN_CHANGE_INTERVAL_MS),
+    true
+  );
 });
 
 test('computeScrollAutoImageIndex respects staggerOffset and autoTick', () => {

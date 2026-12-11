@@ -3505,8 +3505,22 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         }
       }
 
+      const onlyHeroVideoUpdated =
+        Boolean(patch.contact?.heroVideo) &&
+        Object.keys(patch.contact || {}).every((k) => k === 'heroVideo');
+
+      const onlyDiscountUpdated =
+        Boolean(patch.contact?.storeDiscount) &&
+        Object.keys(patch.contact || {}).every((k) => k === 'storeDiscount');
+
       showToast(
-        patch.contact
+        onlyHeroVideoUpdated
+          ? 'Storefront hero fashion video updated live.'
+          : onlyDiscountUpdated
+          ? next.contact.storeDiscount?.enabled && next.contact.storeDiscount?.code
+            ? `Store discount code ${next.contact.storeDiscount.code} (${next.contact.storeDiscount.percentOff}% off) saved live.`
+            : 'Store discount code settings saved.'
+          : patch.contact
           ? 'Studio address, phone & email updated across the website and all emails.'
           : patch.currency
           ? `Store currency & settings updated (${next.currency}).`

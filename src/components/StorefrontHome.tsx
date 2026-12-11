@@ -1,14 +1,14 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import { ArrowRight, ChevronLeft, ChevronRight, Star } from 'lucide-react';
 import { STOREFRONT_DESIGN_IMAGES } from '../data/catalog';
 import { useStore } from '../context/StoreContext';
 import { useScrollAutoIndex } from '../hooks/useScrollAutoIndex';
 import type { Product } from '../types';
 import type { InfoPageSlug } from '../utils/infoPages';
+import { normalizeHeroVideoConfig, resolveHeroVideoSource } from '../utils/heroMedia';
 import { computeReviewStats } from '../utils/reviewsLogic';
 import { isStoreReviewsEnabled } from '../utils/sitemap';
 import { ComboBuilderSection } from './ComboBuilderSection';
-import { PageConnectStrip } from './PageConnectStrip';
 import { ProductCard } from './ProductCard';
 import { ScrollCrossfadeImageStack } from './ScrollCrossfadeImageStack';
 import { ScrollReveal } from './ScrollReveal';
@@ -21,39 +21,6 @@ interface StorefrontHomeProps {
   onOpenInfoPage: (page: InfoPageSlug, trackingCode?: string) => void;
   onComboAdded: () => void;
 }
-
-const HERO_CAMPAIGNS = [
-  {
-    id: 'hero-new-arrivals',
-    chapter: '01 / NEW ARRIVALS',
-    eyebrow: 'BELVARAW RAW FASHION HUB · WORLDWIDE SHIPPING',
-    headline: 'Quality Clothing, Leather Bags & Footwear',
-    cta: 'Shop All Products',
-    targetCategory: 'All',
-    image: STOREFRONT_DESIGN_IMAGES.heroAtelier,
-    alt: 'Belvaraw Raw Fashion Hub New Arrivals Collection',
-  },
-  {
-    id: 'hero-bags-leather',
-    chapter: '02 / BAGS & OUTERWEAR',
-    eyebrow: 'BELVARAW LEATHER GOODS · WORK TOTES & JACKETS',
-    headline: 'Genuine Leather Bags, Travel Duffles & Jackets',
-    cta: 'Shop Leather Bags',
-    targetCategory: 'Bags',
-    image: STOREFRONT_DESIGN_IMAGES.heroMinimalRack,
-    alt: 'Belvaraw Raw Fashion Hub Leather Bags and Jackets',
-  },
-  {
-    id: 'hero-footwear-sets',
-    chapter: '03 / SHOES & SETS',
-    eyebrow: 'EVERYDAY ESSENTIALS · BOOTS, SNEAKERS & TRACKSUITS',
-    headline: 'Heavyweight Cotton Sets & Comfortable Footwear',
-    cta: 'Shop Shoes & Boots',
-    targetCategory: 'Shoes',
-    image: STOREFRONT_DESIGN_IMAGES.heroConcreteGallery,
-    alt: 'Belvaraw Raw Fashion Hub Footwear and Tracksuits',
-  },
-];
 
 const MARQUEE_ITEMS = [
   'BELVARAW RAW FASHION HUB',
@@ -184,7 +151,7 @@ function CategoryScrollCard({
     containerRef: sectionRef,
     imageCount: card.images.length,
     staggerOffset: cardIndex * 0.16,
-    autoIntervalMs: 6800 + cardIndex * 650,
+    autoIntervalMs: 12000 + cardIndex * 900,
   });
 
   return (
@@ -227,11 +194,9 @@ export function StorefrontHome({
   onQuickView,
   onOpenProduct,
   onNavigate,
-  onOpenInfoPage,
   onComboAdded,
 }: StorefrontHomeProps) {
   const { products, reviews, storeSettings } = useStore();
-  const [heroIndex, setHeroIndex] = useState(0);
   const [stripOffset, setStripOffset] = useState(0);
   const [visibleFeaturedCount, setVisibleFeaturedCount] = useState(FEATURED_STEP);
 
@@ -253,31 +218,22 @@ export function StorefrontHome({
     containerRef: splitBannerRef,
     imageCount: SPLIT_NEW_RELEASES_IMAGES.length,
     staggerOffset: 0,
-    autoIntervalMs: 7200,
+    autoIntervalMs: 12000,
   });
 
   const splitTracksuitsIdx = useScrollAutoIndex({
     containerRef: splitBannerRef,
     imageCount: SPLIT_TRACKSUITS_IMAGES.length,
     staggerOffset: 0.25,
-    autoIntervalMs: 7800,
+    autoIntervalMs: 13200,
   });
 
   const crocSpotlightIdx = useScrollAutoIndex({
     containerRef: crocBannerRef,
     imageCount: ATELIER_CROC_IMAGES.length,
     staggerOffset: 0.1,
-    autoIntervalMs: 7500,
+    autoIntervalMs: 12500,
   });
-
-  useEffect(() => {
-    const timer = window.setInterval(() => {
-      setHeroIndex((prev) => (prev + 1) % HERO_CAMPAIGNS.length);
-    }, 8500);
-    return () => window.clearInterval(timer);
-  }, []);
-
-  const activeHero = HERO_CAMPAIGNS[heroIndex];
 
   // Use all featured products first, then remaining catalog items for rich Load More experience
   const orderedFeaturedPool = [
@@ -305,83 +261,88 @@ export function StorefrontHome({
     el.scrollBy({ left: direction * distance, behavior: 'smooth' });
   };
 
+  const heroConfig = useMemo(
+    () => normalizeHeroVideoConfig(storeSettings.contact.heroVideo),
+    [storeSettings.contact.heroVideo]
+  );
+  const heroMedia = useMemo(
+    () => resolveHeroVideoSource(heroConfig.videoUrl),
+    [heroConfig.videoUrl]
+  );
+
   return (
     <main className="bg-white w-full overflow-x-clip">
-      {/* 1. Animated Multi-Frame Editorial Hero Campaign */}
+      {/* 1. Extended Full-Bleed Editorial Hero Fashion Video with Overlay Typography (No Direction Buttons) */}
       <section
         aria-label="Storefront Hero Campaign"
-        className="relative w-full h-[72vh] min-h-[520px] max-h-[760px] overflow-hidden bg-[#141414]"
+        data-testid="hero-video-section"
+        data-hero-media-kind={heroMedia.kind}
+        className="relative w-full h-[94vh] min-h-[760px] sm:h-[98vh] sm:min-h-[880px] lg:min-h-[940px] max-h-[1200px] overflow-hidden bg-[#0A0A0A]"
       >
         <img
-          key={activeHero.id}
-          src={activeHero.image}
-          alt={activeHero.alt}
-          referrerPolicy="no-referrer"
-          className="w-full h-full object-cover object-center animate-rfh-kenburns"
-        />
-        {/* Subtle sweeping editorial light sheen */}
-        <div
+          src={heroConfig.posterUrl}
+          alt=""
           aria-hidden="true"
-          className="pointer-events-none absolute inset-y-0 -left-1/3 w-1/3 bg-gradient-to-r from-transparent via-white/25 to-transparent animate-rfh-sheen"
+          className="absolute inset-0 w-full h-full object-cover object-center"
         />
+        {heroMedia.kind === 'native' ? (
+          <video
+            key={heroMedia.src}
+            poster={heroConfig.posterUrl}
+            autoPlay
+            muted
+            loop
+            playsInline
+            preload="auto"
+            aria-label="Raw Fashion Hub seasonal runway and atelier campaign film"
+            className="absolute inset-0 w-full h-full object-cover object-center"
+          >
+            {heroMedia.isDefault ? (
+              <>
+                <source src="/assets/hero-campaign.webm" type="video/webm" />
+                <source src="/assets/hero-campaign.mp4" type="video/mp4" />
+              </>
+            ) : (
+              <source src={heroMedia.src} />
+            )}
+          </video>
+        ) : (
+          <div className="absolute inset-0 overflow-hidden pointer-events-none">
+            <iframe
+              key={heroMedia.embedUrl}
+              src={heroMedia.embedUrl}
+              title="Raw Fashion Hub Editorial Fashion Video"
+              allow="autoplay; fullscreen; picture-in-picture"
+              referrerPolicy="strict-origin-when-cross-origin"
+              className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 min-w-full min-h-full w-[177.78vh] h-[56.25vw] border-0 pointer-events-none"
+            />
+          </div>
+        )}
         <div
-          className="absolute inset-0 bg-gradient-to-t from-black/82 via-black/30 to-black/15"
+          className="absolute inset-0 bg-gradient-to-t from-black/82 via-black/30 to-black/22 pointer-events-none"
           aria-hidden="true"
         />
-        <div className="absolute inset-0 max-w-[1440px] mx-auto px-4 sm:px-8 flex flex-col justify-end pb-12 sm:pb-16">
-          <div key={`copy-${activeHero.id}`} className="animate-rfh-fade-up">
-            <p className="text-[11px] font-medium tracking-[0.24em] uppercase text-white/85 mb-3">
-              {activeHero.eyebrow}
+        <div className="relative z-10 h-full max-w-[1440px] mx-auto px-6 sm:px-10 flex flex-col justify-end pb-24 sm:pb-32 lg:pb-44">
+          <div className="max-w-3xl animate-rfh-fade-up">
+            <p
+              data-testid="hero-video-eyebrow"
+              className="text-[11px] sm:text-xs font-medium tracking-[0.28em] uppercase text-white/85 mb-4"
+            >
+              {heroConfig.eyebrow}
             </p>
             <h1
-              className="font-display text-4xl sm:text-5xl lg:text-6xl font-semibold tracking-[-0.02em] text-white max-w-2xl leading-[1.06] animate-rfh-hero-reveal"
+              data-testid="hero-video-headline"
+              className="font-display text-4xl sm:text-6xl lg:text-7xl font-semibold tracking-[-0.025em] text-white leading-[1.03] animate-rfh-hero-reveal"
               style={{ textWrap: 'balance' }}
             >
-              {activeHero.headline}
+              {heroConfig.headline}
             </h1>
-            <div className="mt-7 flex flex-wrap items-center gap-4">
-              <button
-                type="button"
-                onClick={() => onNavigate('catalog', activeHero.targetCategory)}
-                className="group rfh-btn-sheen inline-flex items-center gap-2.5 px-8 py-3.5 bg-white text-[#111111] text-xs font-semibold tracking-[0.18em] uppercase hover:bg-[#F3F3F3] hover:-translate-y-0.5 active:scale-[0.98] transition-all duration-300 cursor-pointer"
-              >
-                <span>{activeHero.cta}</span>
-                <ArrowRight className="w-3.5 h-3.5 transition-transform duration-300 group-hover:translate-x-1" />
-              </button>
-            </div>
-          </div>
-
-          {/* Animated Hero Chapter Indicators */}
-          <div className="mt-9 grid grid-cols-3 gap-3 sm:gap-5 max-w-xl">
-            {HERO_CAMPAIGNS.map((slide, idx) => {
-              const isActive = idx === heroIndex;
-              return (
-                <button
-                  key={slide.id}
-                  type="button"
-                  onClick={() => setHeroIndex(idx)}
-                  aria-label={`View campaign ${slide.chapter}`}
-                  aria-current={isActive ? 'true' : undefined}
-                  className="text-left group cursor-pointer focus:outline-none"
-                >
-                  <span
-                    className={`block text-[10px] font-medium tracking-[0.18em] uppercase mb-2 transition-colors ${
-                      isActive ? 'text-white' : 'text-white/55 group-hover:text-white/85'
-                    }`}
-                  >
-                    {slide.chapter}
-                  </span>
-                  <div className="h-[2px] w-full bg-white/25 overflow-hidden">
-                    {isActive && (
-                      <div
-                        key={`progress-${slide.id}-${heroIndex}`}
-                        className="h-full w-full bg-white animate-rfh-progress"
-                      />
-                    )}
-                  </div>
-                </button>
-              );
-            })}
+            <p
+              data-testid="hero-video-subtitle"
+              className="mt-5 text-sm sm:text-base lg:text-lg text-white/85 max-w-xl leading-relaxed font-normal"
+            >
+              {heroConfig.subtitle}
+            </p>
           </div>
         </div>
       </section>
@@ -1003,12 +964,6 @@ export function StorefrontHome({
         </section>
       )}
 
-      {/* 10. CONNECTED SITE NAVIGATION STRIP */}
-      <PageConnectStrip
-        currentPageKey="home"
-        onNavigate={onNavigate}
-        onOpenInfoPage={onOpenInfoPage}
-      />
     </main>
   );
 }

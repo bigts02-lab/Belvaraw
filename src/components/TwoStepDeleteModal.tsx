@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { AlertTriangle, X } from 'lucide-react';
+import { useBodyScrollLock } from '../hooks/useBodyScrollLock';
 import {
   matchesDeleteChallengeWord,
   pickDeleteChallengeWord,
@@ -36,6 +37,8 @@ export function TwoStepDeleteModal({
   const [challengeWord, setChallengeWord] = useState<DeleteChallengeWord>('confirm');
   const [typedChallenge, setTypedChallenge] = useState('');
   const [busy, setBusy] = useState(false);
+
+  useBodyScrollLock(open);
 
   useEffect(() => {
     if (open) {

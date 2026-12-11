@@ -1,16 +1,20 @@
-import React, { useCallback, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
   ArrowLeft,
   ArrowRight,
-  ArrowUpRight,
-  Check,
   CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
   ClipboardPaste,
-  FileText,
-  Image as ImageIcon,
+  Edit3,
+  ExternalLink,
+  Eye,
+  ImagePlus,
   Layers,
-  Loader2,
+  ListChecks,
+  Package,
+  Plus,
   RotateCcw,
   Sparkles,
   Star,
@@ -21,20 +25,27 @@ import { useStore } from '../context/StoreContext';
 import type { Product, ProductCategory, SizeKey, StoreCurrency } from '../types';
 import {
   ALL_SIZES,
-  calculateProductTotalStock,
-  convertToBaseUsd,
   formatCurrency,
   getCurrencySymbol,
 } from '../utils/inventoryLogic';
+import {
+  buildCreateProductPayloadFromDraft,
+  buildQuickDropReviewSummary,
+  canOpenNextQuickDrop,
+  createEmptyQuickDropDraft,
+  evaluateAllQuickDropDrafts,
+  openNextQuickDropProduct,
+  type QuickDropDraft,
+  type QuickDropDraftOverrides,
+} from '../utils/quickDropBatch';
 import {
   QUICK_DROP_MAX_FIRESTORE_IMAGE_BYTES,
   QUICK_DROP_MAX_IMAGES,
   QUICK_DROP_SAMPLE_TEXT,
   computeSafeImageCompressionProfile,
   estimateDataUrlsByteSize,
-  parseQuickDropProductText,
 } from '../utils/quickDropParser';
-import { compressImageFileToDataUrl, sanitizeOptionalProductUrl } from '../utils/reviewsLogic';
+import { compressImageFileToDataUrl } from '../utils/reviewsLogic';
 import { GarmentVisual } from './GarmentVisual';
 
 const BASE_CATEGORIES: ProductCategory[] = [
@@ -49,54 +60,113 @@ const BASE_CATEGORIES: ProductCategory[] = [
   'Accessories',
 ];
 
-const CURRENCY_OPTIONS: StoreCurrency[] = ['NGN', 'USD', 'GBP'];
+const QUICK_DROP_SAMPLE_PRESETS: string[] = [
+  QUICK_DROP_SAMPLE_TEXT,
+  `Product name: BELVARAW HERITAGE LEATHER WEEKENDER TOTE
+
+Price: ₦195,000
+
+Categories: Bags
+
+Description: Full-grain espresso pebbled leather weekender tote with reinforced rolled top handles, detachable crossbody strap, matte obsidian hardware, and cotton canvas interior compartments.`,
+  `Product name: ATELIER SCULPTED LEATHER DERBY BOOT
+
+Price: ₦175,000
+
+Categories: Shoes
+
+Description: Hand-lasted jet black calfskin derby boot set on a stacked architectural commando lug sole with calf-leather lining and subtle heel pull tab.`,
+];
 
 interface AdminQuickDropPanelProps {
   onOpenProduct?: (product: Product) => void;
-  onOpenInventory?: () => void;
+  onOpenInventory: () => void;
 }
 
-interface EditableOverrides {
-  name?: string;
-  priceInput?: string;
-  currency?: StoreCurrency;
-  category?: ProductCategory;
-  collection?: string;
-  sku?: string;
-  colorName?: string;
-  colorHex?: string;
-  accentHex?: string;
-  description?: string;
-  externalProductUrl?: string;
-  sizeStock?: Record<SizeKey, number>;
-  lowStockThreshold?: number;
-  featured?: boolean;
+const QUICK_DROP_DRAFTS_STORAGE_KEY = 'rfh_quick_drop_drafts_v1';
+
+interface SavedQuickDropState {
+  drafts: QuickDropDraft[];
+  activeDraftId: string;
+}
+
+function loadSavedQuickDropState(): SavedQuickDropState {
+  const fallbackDraft = createEmptyQuickDropDraft(1, 'qd-draft-initial-1');
+  if (typeof window === 'undefined') {
+    return { drafts: [fallbackDraft], activeDraftId: fallbackDraft.id };
+  }
+  try {
+    const raw = window.localStorage.getItem(QUICK_DROP_DRAFTS_STORAGE_KEY);
+    if (!raw) return { drafts: [fallbackDraft], activeDraftId: fallbackDraft.id };
+    const parsed = JSON.parse(raw) as Partial<SavedQuickDropState>;
+    if (Array.isArray(parsed.drafts) && parsed.drafts.length > 0) {
+      const validDrafts = parsed.drafts.filter(
+        (d): d is QuickDropDraft =>
+          Boolean(d && typeof d === 'object' && typeof d.id === 'string' && typeof d.rawText === 'string')
+      );
+      if (validDrafts.length > 0) {
+        const activeId =
+          typeof parsed.activeDraftId === 'string' && validDrafts.some((d) => d.id === parsed.activeDraftId)
+            ? parsed.activeDraftId
+            : validDrafts[validDrafts.length - 1].id;
+        return { drafts: validDrafts, activeDraftId: activeId };
+      }
+    }
+  } catch {
+    // Ignore corrupted storage
+  }
+  return { drafts: [fallbackDraft], activeDraftId: fallbackDraft.id };
 }
 
 export function AdminQuickDropPanel({
   onOpenProduct,
   onOpenInventory,
 }: AdminQuickDropPanelProps) {
-  const { products, storeSettings, displayCurrency, formatStorePrice, createProduct } = useStore();
+  const { products, storeSettings, formatStorePrice, createProduct } = useStore();
 
-  const [rawText, setRawText] = useState('');
-  const [overrides, setOverrides] = useState<EditableOverrides>({});
-  const [images, setImages] = useState<string[]>([]);
+  const initialSaved = useMemo(() => loadSavedQuickDropState(), []);
+  const [drafts, setDrafts] = useState<QuickDropDraft[]>(initialSaved.drafts);
+  const [activeDraftId, setActiveDraftId] = useState<string>(initialSaved.activeDraftId);
+  const [panelMode, setPanelMode] = useState<'edit' | 'review'>('edit');
   const [previewSlideIndex, setPreviewSlideIndex] = useState(0);
+
+  // Auto-save multi-product Quick Drop queue to localStorage so unsaved products survive refresh/navigation
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    try {
+      window.localStorage.setItem(
+        QUICK_DROP_DRAFTS_STORAGE_KEY,
+        JSON.stringify({ drafts, activeDraftId })
+      );
+    } catch {
+      // Fallback if inline image data URLs exceed localStorage quota: save text/overrides safely
+      try {
+        const lightweight = drafts.map((d) => ({ ...d, images: [] }));
+        window.localStorage.setItem(
+          QUICK_DROP_DRAFTS_STORAGE_KEY,
+          JSON.stringify({ drafts: lightweight, activeDraftId })
+        );
+      } catch {
+        // Ignore storage quota errors
+      }
+    }
+  }, [drafts, activeDraftId]);
 
   const [isDraggingText, setIsDraggingText] = useState(false);
   const [isDraggingImages, setIsDraggingImages] = useState(false);
   const [uploadingImages, setUploadingImages] = useState(false);
   const [imageNotice, setImageNotice] = useState('');
+  const [addNextNotice, setAddNextNotice] = useState('');
 
   const [publishing, setPublishing] = useState(false);
+  const [publishProgressText, setPublishProgressText] = useState('');
   const [publishError, setPublishError] = useState('');
-  const [lastPublished, setLastPublished] = useState<Product | null>(null);
+  const [lastPublishedBatch, setLastPublishedBatch] = useState<Product[]>([]);
   const [sessionPublished, setSessionPublished] = useState<Product[]>([]);
 
   const textAreaRef = useRef<HTMLTextAreaElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
-  const publishedBannerRef = useRef<HTMLElement | null>(null);
+  const topPanelRef = useRef<HTMLDivElement | null>(null);
 
   const categoryChoices = useMemo(() => {
     const set = new Set<string>(BASE_CATEGORIES);
@@ -106,165 +176,162 @@ export function AdminQuickDropPanel({
     return Array.from(set);
   }, [storeSettings.categories]);
 
-  const parsed = useMemo(
-    () =>
-      parseQuickDropProductText(rawText, {
-        defaultCurrency: storeSettings.currency,
-        exchangeRates: storeSettings.exchangeRates,
-        existingProducts: products,
-        managedCategories: storeSettings.categories,
-      }),
-    [rawText, storeSettings.currency, storeSettings.exchangeRates, products, storeSettings.categories]
-  );
-
-  // Merge live auto-parsed values with any manual overrides made by the admin
-  const effectiveName = overrides.name ?? parsed.name;
-  const effectiveCurrency = overrides.currency ?? parsed.detectedCurrency;
-  const effectivePriceInput =
-    overrides.priceInput !== undefined
-      ? overrides.priceInput
-      : parsed.priceAmount !== null
-      ? String(parsed.priceAmount)
-      : '';
-  const effectiveCategory = overrides.category ?? parsed.category;
-  const effectiveCollection = overrides.collection ?? parsed.collection;
-  const effectiveSku = overrides.sku ?? parsed.sku;
-  const effectiveColorName = overrides.colorName ?? parsed.colorName;
-  const effectiveColorHex = overrides.colorHex ?? parsed.colorHex;
-  const effectiveAccentHex = overrides.accentHex ?? parsed.accentHex;
-  const effectiveDescription = overrides.description ?? parsed.description;
-  const effectiveExternalLink = overrides.externalProductUrl ?? parsed.externalProductUrl;
-  const effectiveSizeStock = overrides.sizeStock ?? parsed.sizeStock;
-  const effectiveThreshold = overrides.lowStockThreshold ?? parsed.lowStockThreshold;
-  const effectiveFeatured = overrides.featured ?? true;
-
-  const parsedNumericPrice = useMemo(() => {
-    const cleaned = effectivePriceInput.replace(/,/g, '').trim();
-    if (!cleaned) return null;
-    const val = Number(cleaned);
-    return Number.isFinite(val) && val > 0 ? val : null;
-  }, [effectivePriceInput]);
-
-  const effectiveBasePriceUsd = useMemo(() => {
-    if (parsedNumericPrice === null) return 0;
-    const usd = convertToBaseUsd(
-      parsedNumericPrice,
-      effectiveCurrency,
-      storeSettings.exchangeRates
-    );
-    return Math.max(0, Math.min(1_000_000, Number(usd.toFixed(2))));
-  }, [parsedNumericPrice, effectiveCurrency, storeSettings.exchangeRates]);
-
-  const totalUnits = useMemo(
-    () => calculateProductTotalStock(effectiveSizeStock),
-    [effectiveSizeStock]
-  );
-
-  const linkValidation = useMemo(
-    () => sanitizeOptionalProductUrl(effectiveExternalLink),
-    [effectiveExternalLink]
-  );
-
-  const missingRequirements = useMemo(() => {
-    const items: string[] = [];
-    if (!effectiveName.trim()) items.push('Product name is required.');
-    if (parsedNumericPrice === null || effectiveBasePriceUsd <= 0) {
-      items.push('Retail price must be greater than zero.');
-    }
-    if (!effectiveSku.trim()) items.push('SKU is required.');
-    if (effectiveExternalLink.trim() && !linkValidation.ok) {
-      items.push(linkValidation.error || 'Product link must start with https:// or http://.');
-    }
-    return items;
-  }, [
-    effectiveName,
-    parsedNumericPrice,
-    effectiveBasePriceUsd,
-    effectiveSku,
-    effectiveExternalLink,
-    linkValidation,
-  ]);
-
-  const canPublish = missingRequirements.length === 0 && !uploadingImages && !publishing;
-
-  const previewProduct: Product = useMemo(
+  const evalOptions = useMemo(
     () => ({
-      id: 'preview-quick-drop',
-      sku: (effectiveSku || 'BLV-NEW-001').toUpperCase(),
-      name: (effectiveName || 'UNTITLED PRODUCT').toUpperCase(),
-      category: effectiveCategory || 'Outerwear',
-      collection: effectiveCollection || 'Signature 26',
-      price: effectiveBasePriceUsd,
-      costPrice: Number((effectiveBasePriceUsd * 0.38).toFixed(2)),
-      description:
-        effectiveDescription ||
-        'Paste your product copy on the left to preview how it appears across the live storefront.',
-      artworkType:
-        images.length > 0
-          ? 'photo'
-          : effectiveCategory === 'Accessories'
-          ? 'panel_cap'
-          : effectiveCategory === 'Bottoms'
-          ? 'denim_pants'
-          : effectiveCategory === 'Women'
-          ? 'female_top'
-          : 'checkered_tee',
-      images,
-      colors: [
-        {
-          name: effectiveColorName || 'Obsidian',
-          hex: effectiveColorHex || '#141414',
-          accentHex: effectiveAccentHex || '#F4F4F5',
-        },
-      ],
-      sizes: ALL_SIZES,
-      sizeStock: effectiveSizeStock,
-      lowStockThreshold: effectiveThreshold,
-      featured: effectiveFeatured,
-      unitsSold: 0,
-      likesCount: 0,
-      updatedAt: new Date().toISOString(),
+      existingProducts: products,
+      defaultCurrency: storeSettings.currency,
+      exchangeRates: storeSettings.exchangeRates,
+      managedCategories: storeSettings.categories,
     }),
-    [
-      effectiveSku,
-      effectiveName,
-      effectiveCategory,
-      effectiveCollection,
-      effectiveBasePriceUsd,
-      effectiveDescription,
-      images,
-      effectiveColorName,
-      effectiveColorHex,
-      effectiveAccentHex,
-      effectiveSizeStock,
-      effectiveThreshold,
-      effectiveFeatured,
-    ]
+    [products, storeSettings.currency, storeSettings.exchangeRates, storeSettings.categories]
+  );
+
+  const evaluatedDrafts = useMemo(
+    () => evaluateAllQuickDropDrafts(drafts, evalOptions),
+    [drafts, evalOptions]
+  );
+
+  const reviewSummary = useMemo(
+    () => buildQuickDropReviewSummary(drafts, evalOptions),
+    [drafts, evalOptions]
+  );
+
+  const activeEval = useMemo(
+    () =>
+      evaluatedDrafts.find((item) => item.draft.id === activeDraftId) ??
+      evaluatedDrafts[evaluatedDrafts.length - 1],
+    [evaluatedDrafts, activeDraftId]
+  );
+
+  const activeDraft = activeEval.draft;
+
+  // Collapsed products are all other drafts outside the currently open editor
+  const collapsedDrafts = useMemo(
+    () => evaluatedDrafts.filter((item) => item.draft.id !== activeDraft.id),
+    [evaluatedDrafts, activeDraft.id]
+  );
+
+  const canAddNext = canOpenNextQuickDrop(activeEval);
+  const readyCount = reviewSummary.readyDrafts.length;
+
+  const updateActiveDraft = useCallback(
+    (updater: (draft: QuickDropDraft) => QuickDropDraft) => {
+      setDrafts((prev) =>
+        prev.map((d) => (d.id === activeDraft.id ? updater(d) : d))
+      );
+      setAddNextNotice('');
+      setPublishError('');
+    },
+    [activeDraft.id]
+  );
+
+  const updateActiveOverrides = useCallback(
+    (patch: Partial<QuickDropDraftOverrides>) => {
+      updateActiveDraft((d) => ({
+        ...d,
+        overrides: { ...d.overrides, ...patch },
+      }));
+    },
+    [updateActiveDraft]
   );
 
   const handleRawTextChange = (nextText: string) => {
-    setRawText(nextText);
-    // Clear manual overrides when pasting a fresh block into an empty box so auto-parse drives cleanly
-    if (!rawText.trim() && nextText.trim()) {
-      setOverrides({});
-    }
-    setPublishError('');
+    updateActiveDraft((d) => ({
+      ...d,
+      rawText: nextText,
+      overrides: !d.rawText.trim() && nextText.trim() ? {} : d.overrides,
+    }));
   };
 
   const handleLoadSample = () => {
-    setRawText(QUICK_DROP_SAMPLE_TEXT);
-    setOverrides({});
-    setPublishError('');
+    const presetIdx = (activeDraft.sequenceNumber - 1) % QUICK_DROP_SAMPLE_PRESETS.length;
+    updateActiveDraft((d) => ({
+      ...d,
+      rawText: QUICK_DROP_SAMPLE_PRESETS[presetIdx],
+      overrides: {},
+    }));
   };
 
-  const handleClearAll = () => {
-    setRawText('');
-    setOverrides({});
-    setImages([]);
+  const handleClearCurrentDraft = () => {
+    updateActiveDraft((d) => ({
+      ...d,
+      rawText: '',
+      overrides: {},
+      images: [],
+    }));
     setPreviewSlideIndex(0);
     setImageNotice('');
-    setPublishError('');
+    setAddNextNotice('');
     textAreaRef.current?.focus();
+  };
+
+  const handleOpenNextProduct = () => {
+    const result = openNextQuickDropProduct(drafts, activeDraft.id, evalOptions);
+    if (!result.ok) {
+      setAddNextNotice(
+        result.reason ||
+          'Fill in the current product first before clicking + to open the next product.'
+      );
+      return;
+    }
+
+    setDrafts(result.drafts);
+    setActiveDraftId(result.activeDraftId);
+    setPanelMode('edit');
+    setPreviewSlideIndex(0);
+    setImageNotice('');
+    setAddNextNotice('');
+    setPublishError('');
+
+    window.setTimeout(() => {
+      topPanelRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      textAreaRef.current?.focus();
+    }, 60);
+  };
+
+  const handleExpandCollapsedDraft = (draftId: string) => {
+    setActiveDraftId(draftId);
+    setPanelMode('edit');
+    setPreviewSlideIndex(0);
+    setImageNotice('');
+    setAddNextNotice('');
+    window.setTimeout(() => {
+      topPanelRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }, 40);
+  };
+
+  const handleRemoveDraft = (draftId: string) => {
+    setAddNextNotice('');
+    setPublishError('');
+    setDrafts((prev) => {
+      const remaining = prev.filter((d) => d.id !== draftId);
+      if (remaining.length === 0) {
+        const fresh = createEmptyQuickDropDraft(1);
+        setActiveDraftId(fresh.id);
+        setPanelMode('edit');
+        return [fresh];
+      }
+      if (draftId === activeDraftId) {
+        setActiveDraftId(remaining[remaining.length - 1].id);
+      }
+      return remaining;
+    });
+    setPreviewSlideIndex(0);
+  };
+
+  const handleOpenReview = () => {
+    setAddNextNotice('');
+    setPublishError('');
+    if (readyCount === 0) {
+      setAddNextNotice(
+        `Complete at least one product (${activeEval.missingRequirements.join(' & ')}) before reviewing and publishing.`
+      );
+      return;
+    }
+    setPanelMode('review');
+    window.setTimeout(() => {
+      topPanelRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }, 40);
   };
 
   const processImageFiles = useCallback(
@@ -275,21 +342,24 @@ export function AdminQuickDropPanel({
         return;
       }
 
-      const remainingSlots = Math.max(0, QUICK_DROP_MAX_IMAGES - images.length);
+      const currentImages = activeDraft.images;
+      const remainingSlots = Math.max(0, QUICK_DROP_MAX_IMAGES - currentImages.length);
       if (remainingSlots === 0) {
-        setImageNotice(`Maximum ${QUICK_DROP_MAX_IMAGES} photos reached. Remove one to add more.`);
+        setImageNotice(
+          `Maximum ${QUICK_DROP_MAX_IMAGES} photos reached for this product. Remove one to add more.`
+        );
         return;
       }
 
       const toProcess = imageFiles.slice(0, remainingSlots);
-      const targetTotalCount = images.length + toProcess.length;
+      const targetTotalCount = currentImages.length + toProcess.length;
       const profile = computeSafeImageCompressionProfile(targetTotalCount);
 
       setUploadingImages(true);
       setImageNotice('');
       try {
         const encoded: string[] = [];
-        let runningBytes = estimateDataUrlsByteSize(images);
+        let runningBytes = estimateDataUrlsByteSize(currentImages);
         let skippedForSize = 0;
 
         for (const file of toProcess) {
@@ -299,7 +369,6 @@ export function AdminQuickDropPanel({
             profile.quality
           );
           if (runningBytes + dataUrl.length > QUICK_DROP_MAX_FIRESTORE_IMAGE_BYTES) {
-            // Re-compress more compactly so multi-photo drops remain within cloud document limits
             dataUrl = await compressImageFileToDataUrl(file, 540, 0.58);
           }
           if (runningBytes + dataUrl.length > QUICK_DROP_MAX_FIRESTORE_IMAGE_BYTES) {
@@ -311,16 +380,19 @@ export function AdminQuickDropPanel({
         }
 
         if (encoded.length > 0) {
-          setImages((prev) => [...prev, ...encoded].slice(0, QUICK_DROP_MAX_IMAGES));
+          updateActiveDraft((d) => ({
+            ...d,
+            images: [...d.images, ...encoded].slice(0, QUICK_DROP_MAX_IMAGES),
+          }));
         }
 
         if (skippedForSize > 0) {
           setImageNotice(
-            `Added ${encoded.length} photo${encoded.length === 1 ? '' : 's'}. Skipped ${skippedForSize} very dense file${skippedForSize === 1 ? '' : 's'} to keep cloud sync fast and under the 1 MB limit.`
+            `Added ${encoded.length} photo${encoded.length === 1 ? '' : 's'}. Skipped ${skippedForSize} oversized file${skippedForSize === 1 ? '' : 's'} to keep cloud sync fast.`
           );
         } else if (imageFiles.length > remainingSlots) {
           setImageNotice(
-            `Added ${encoded.length} photo${encoded.length === 1 ? '' : 's'} (gallery capped at ${QUICK_DROP_MAX_IMAGES} photos).`
+            `Added ${encoded.length} photo${encoded.length === 1 ? '' : 's'} (gallery capped at ${QUICK_DROP_MAX_IMAGES}).`
           );
         }
       } catch (err) {
@@ -331,7 +403,7 @@ export function AdminQuickDropPanel({
         setUploadingImages(false);
       }
     },
-    [images]
+    [activeDraft.images, updateActiveDraft]
   );
 
   const handleImageInputChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -349,20 +421,18 @@ export function AdminQuickDropPanel({
     if (files.length === 0) return;
 
     const textFile = files.find(
-      (f) =>
-        f.type.startsWith('text/') ||
-        /\.(txt|md|json|csv)$/i.test(f.name)
+      (f) => f.type.startsWith('text/') || /\.(txt|md|json|csv)$/i.test(f.name)
     );
     const droppedImages = files.filter((f) => f.type.startsWith('image/'));
 
     if (textFile) {
       try {
         const content = await textFile.text();
-        setRawText(content);
-        setOverrides({});
-        setPublishError('');
+        if (content.trim()) {
+          handleRawTextChange(content);
+        }
       } catch {
-        setPublishError('Could not read the dropped text file.');
+        setPublishError('Could not read the dropped text file. Try pasting its contents instead.');
       }
     }
 
@@ -371,560 +441,886 @@ export function AdminQuickDropPanel({
     }
   };
 
-  const handleImageDrop = async (e: React.DragEvent<HTMLDivElement>) => {
+  const handleImagesDrop = async (e: React.DragEvent<HTMLDivElement>) => {
     e.preventDefault();
     setIsDraggingImages(false);
     const files = Array.from(e.dataTransfer.files || []);
-    if (files.length === 0) return;
-
-    const textFile = files.find(
-      (f) => f.type.startsWith('text/') || /\.(txt|md)$/i.test(f.name)
-    );
-    const droppedImages = files.filter((f) => f.type.startsWith('image/'));
-
-    if (textFile && !rawText.trim()) {
-      try {
-        const content = await textFile.text();
-        setRawText(content);
-        setOverrides({});
-      } catch {
-        // ignore text read error during image drop
-      }
-    }
-    if (droppedImages.length > 0) {
-      await processImageFiles(droppedImages);
+    if (files.length > 0) {
+      await processImageFiles(files);
     }
   };
 
-  const handlePasteAnywhere = async (e: React.ClipboardEvent<HTMLDivElement>) => {
-    const clipboardFiles = Array.from(e.clipboardData.files || []).filter((f) =>
-      f.type.startsWith('image/')
-    );
-    if (clipboardFiles.length > 0) {
-      e.preventDefault();
-      await processImageFiles(clipboardFiles);
-    }
+  const handleRemoveImage = (index: number) => {
+    updateActiveDraft((d) => ({
+      ...d,
+      images: d.images.filter((_, idx) => idx !== index),
+    }));
+    setPreviewSlideIndex(0);
   };
 
-  const handleSetCoverImage = (idx: number) => {
-    if (idx <= 0 || idx >= images.length) return;
-    setImages((prev) => {
-      const next = [...prev];
-      const [picked] = next.splice(idx, 1);
-      return [picked, ...next];
+  const handleMakeCoverImage = (index: number) => {
+    if (index === 0) return;
+    updateActiveDraft((d) => {
+      const next = [...d.images];
+      const [picked] = next.splice(index, 1);
+      next.unshift(picked);
+      return { ...d, images: next };
     });
     setPreviewSlideIndex(0);
   };
 
-  const handleMoveImage = (idx: number, delta: -1 | 1) => {
-    const target = idx + delta;
-    if (target < 0 || target >= images.length) return;
-    setImages((prev) => {
-      const next = [...prev];
-      const temp = next[idx];
-      next[idx] = next[target];
-      next[target] = temp;
-      return next;
-    });
-    setPreviewSlideIndex(target);
-  };
-
-  const handleRemoveImage = (idx: number) => {
-    setImages((prev) => prev.filter((_, i) => i !== idx));
-    setPreviewSlideIndex((cur) => Math.max(0, Math.min(cur, images.length - 2)));
-  };
-
-  const handleSizeStockChange = (size: SizeKey, value: string) => {
-    const numeric = Math.max(0, Math.min(200, Math.floor(Number(value) || 0)));
-    setOverrides((prev) => ({
-      ...prev,
+  const handleSizeStockChange = (size: SizeKey, rawVal: string) => {
+    const num = Math.max(0, Math.min(500, Math.floor(Number(rawVal) || 0)));
+    updateActiveOverrides({
       sizeStock: {
-        ...(prev.sizeStock ?? parsed.sizeStock),
-        [size]: numeric,
+        ...activeEval.sizeStock,
+        [size]: num,
       },
-    }));
+    });
   };
 
-  const handlePublish = async () => {
-    if (!canPublish) {
-      setPublishError(missingRequirements[0] || 'Complete required fields before publishing.');
+  const handlePublishAllProducts = async () => {
+    if (publishing) return;
+    const readyList = reviewSummary.readyDrafts;
+    if (readyList.length === 0) {
+      setPublishError('Add and fill at least one product before publishing to the store.');
       return;
     }
 
     setPublishing(true);
     setPublishError('');
+    const publishedNow: Product[] = [];
+    const failedDraftIds: string[] = [];
+    const errorMessages: string[] = [];
+
     try {
-      const cleanName = effectiveName.trim().slice(0, 160);
-      const cleanCollection = (effectiveCollection.trim() || 'Signature 26').slice(0, 80);
-      const cleanDesc =
-        effectiveDescription.trim().slice(0, 1200) ||
-        `${cleanName} tailored for Belvaraw Raw Fashion Hub ${cleanCollection}.`;
-
-      const created = await createProduct({
-        name: cleanName,
-        sku: effectiveSku.trim().toUpperCase().slice(0, 64),
-        category: effectiveCategory.trim().slice(0, 48) || 'Outerwear',
-        collection: cleanCollection,
-        price: effectiveBasePriceUsd,
-        costPrice: Number((effectiveBasePriceUsd * 0.38).toFixed(2)),
-        description: cleanDesc,
-        colorName: effectiveColorName.trim() || 'Obsidian',
-        colorHex: effectiveColorHex || '#141414',
-        accentHex: effectiveAccentHex || '#F4F4F5',
-        lowStockThreshold: Math.max(1, Math.min(100, Math.floor(effectiveThreshold) || 5)),
-        initialSizeStock: effectiveSizeStock,
-        images,
-        featured: effectiveFeatured,
-        externalProductUrl: linkValidation.ok ? linkValidation.url : undefined,
-      });
-
-      setLastPublished(created);
-      setSessionPublished((prev) => [created, ...prev]);
-      setRawText('');
-      setOverrides({});
-      setImages([]);
-      setPreviewSlideIndex(0);
-      setImageNotice('');
-      try {
-        window.scrollTo(0, 0);
-      } catch {
-        // ignore scroll errors
+      for (let idx = 0; idx < readyList.length; idx += 1) {
+        const item = readyList[idx];
+        setPublishProgressText(
+          `Publishing ${idx + 1} of ${readyList.length} — ${item.name}...`
+        );
+        try {
+          const payload = buildCreateProductPayloadFromDraft(item);
+          const created = await createProduct(payload);
+          publishedNow.push(created);
+        } catch (err) {
+          failedDraftIds.push(item.draft.id);
+          errorMessages.push(
+            `${item.name}: ${err instanceof Error ? err.message : 'Failed to publish'}`
+          );
+        }
       }
-    } catch (err) {
-      setPublishError(
-        err instanceof Error
-          ? err.message
-          : 'Could not publish this product. Please review the details and try again.'
-      );
+
+      if (publishedNow.length > 0) {
+        setLastPublishedBatch(publishedNow);
+        setSessionPublished((prev) => [...publishedNow, ...prev]);
+      }
+
+      if (failedDraftIds.length > 0) {
+        // Keep failed or incomplete drafts so admin never loses unsaved work
+        const keepIds = new Set([
+          ...failedDraftIds,
+          ...reviewSummary.incompleteDrafts.map((i) => i.draft.id),
+        ]);
+        const remaining = drafts.filter((d) => keepIds.has(d.id));
+        setDrafts(remaining.length > 0 ? remaining : [createEmptyQuickDropDraft(1)]);
+        setActiveDraftId(
+          remaining.length > 0 ? remaining[0].id : drafts[0]?.id || 'qd-draft-initial-1'
+        );
+        setPublishError(
+          `Published ${publishedNow.length} of ${readyList.length} products. Could not publish: ${errorMessages.join(' · ')}`
+        );
+      } else {
+        // All published cleanly — reset queue to a fresh empty Product #1
+        const fresh = createEmptyQuickDropDraft(1);
+        setDrafts([fresh]);
+        setActiveDraftId(fresh.id);
+        setPanelMode('edit');
+        setPreviewSlideIndex(0);
+        setImageNotice('');
+      }
+
+      window.setTimeout(() => {
+        topPanelRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }, 60);
     } finally {
       setPublishing(false);
+      setPublishProgressText('');
     }
   };
 
-  const safePreviewSlide = Math.min(previewSlideIndex, Math.max(0, images.length - 1));
-  const activePreviewImage = images[safePreviewSlide] || null;
-  const activeCurrencySymbol = getCurrencySymbol(effectiveCurrency);
+  const totalPreviewSlides = Math.max(1, activeDraft.images.length);
+  const safeSlideIndex = Math.min(previewSlideIndex, totalPreviewSlides - 1);
+  const totalReviewUnits = reviewSummary.readyDrafts.reduce(
+    (sum, item) => sum + item.totalUnits,
+    0
+  );
+  const totalReviewValueUsd = reviewSummary.readyDrafts.reduce(
+    (sum, item) => sum + item.basePriceUsd * Math.max(1, item.totalUnits),
+    0
+  );
 
   return (
-    <div className="space-y-6" onPaste={handlePasteAnywhere}>
-      {/* Instant Post-Publish Confirmation Banner */}
-      {lastPublished && (
-        <section
-          ref={publishedBannerRef}
-          data-testid="quick-drop-published-banner"
-          aria-live="polite"
-          className="scroll-mt-24 bg-white border-2 border-[#0A0A0A] p-5 flex flex-col md:flex-row md:items-center justify-between gap-4"
-        >
-          <div className="flex items-center gap-4 min-w-0">
-            <div className="w-16 h-20 shrink-0 border border-[#E2E8F0] bg-[#F8FAFC] overflow-hidden">
-              <GarmentVisual
-                product={lastPublished}
-                colorHex={lastPublished.colors[0]?.hex}
-                accentHex={lastPublished.colors[0]?.accentHex}
-                className="w-full h-full"
-                compact
-              />
-            </div>
-            <div className="min-w-0">
-              <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-700">
-                <CheckCircle2 className="w-4 h-4 shrink-0" aria-hidden="true" />
-                <span>Live on Storefront Now</span>
-              </div>
-              <h2 className="font-display text-lg font-bold text-[#0A0A0A] truncate mt-0.5">
-                {lastPublished.name}
-              </h2>
-              <p className="text-xs font-mono text-[#475569] mt-0.5">
-                {lastPublished.sku} · {lastPublished.category} ({lastPublished.collection}) ·{' '}
-                {formatStorePrice(lastPublished.price)} ·{' '}
-                {calculateProductTotalStock(lastPublished.sizeStock)} units ·{' '}
-                {lastPublished.images?.length ?? 0} photo
-                {(lastPublished.images?.length ?? 0) === 1 ? '' : 's'}
-              </p>
-            </div>
+    <div ref={topPanelRef} className="space-y-6">
+      {/* Header Banner */}
+      <section className="bg-white border border-[#E2E8F0] p-5 sm:p-6 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+        <div className="space-y-1">
+          <div className="flex items-center gap-2 text-[11px] font-mono uppercase tracking-[0.18em] text-[#475569]">
+            <Sparkles className="w-3.5 h-3.5 text-[#111111]" aria-hidden="true" />
+            <span>Multi-Product Quick Drop Studio</span>
           </div>
+          <h2 className="font-display text-lg sm:text-xl font-semibold text-[#0A0A0A]">
+            Drop multiple products, review all, then publish together
+          </h2>
+          <p className="text-sm text-[#475569] max-w-2xl">
+            Fill in your product details, click <strong className="text-[#0A0A0A]">+</strong> to collapse it into your queue and open the next product, then review everything before clicking <strong className="text-[#0A0A0A]">Publish Products to Store</strong>. Nothing posts automatically.
+          </p>
+        </div>
 
-          <div className="flex flex-wrap items-center gap-2 shrink-0">
-            {onOpenProduct && (
-              <button
-                type="button"
-                data-testid="quick-drop-view-live-btn"
-                onClick={() => onOpenProduct(lastPublished)}
-                className="h-10 px-4 bg-[#1D4ED8] text-white text-xs sm:text-sm font-semibold hover:bg-[#1E40AF] transition-colors inline-flex items-center gap-1.5 cursor-pointer"
-              >
-                <span>View Live Product Page</span>
-                <ArrowUpRight className="w-4 h-4" aria-hidden="true" />
-              </button>
-            )}
-            {onOpenInventory && (
-              <button
-                type="button"
-                onClick={onOpenInventory}
-                className="h-10 px-3.5 border border-[#CBD5E1] bg-white text-xs sm:text-sm font-semibold text-[#0A0A0A] hover:border-[#0A0A0A] transition-colors cursor-pointer"
-              >
-                Open Inventory
-              </button>
-            )}
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          {panelMode === 'edit' ? (
             <button
               type="button"
-              onClick={() => {
-                setLastPublished(null);
-                textAreaRef.current?.focus();
-              }}
-              className="h-10 px-3.5 border border-[#E2E8F0] bg-[#F8FAFC] text-xs sm:text-sm font-medium text-[#334155] hover:border-[#0A0A0A] hover:text-[#0A0A0A] transition-colors cursor-pointer"
+              data-testid="quick-drop-review-all-btn"
+              onClick={handleOpenReview}
+              className={`inline-flex items-center gap-2 h-10 px-4 text-xs font-semibold uppercase tracking-[0.12em] transition-colors cursor-pointer ${
+                readyCount > 0
+                  ? 'bg-[#0A0A0A] text-white hover:bg-[#262626]'
+                  : 'border border-[#CBD5E1] bg-[#F8FAFC] text-[#64748B] hover:border-[#94A3B8]'
+              }`}
             >
-              Drop Another
+              <ListChecks className="w-4 h-4" aria-hidden="true" />
+              <span>
+                Review All Products ({readyCount})
+              </span>
             </button>
+          ) : (
+            <button
+              type="button"
+              onClick={() => setPanelMode('edit')}
+              className="inline-flex items-center gap-2 h-10 px-4 border border-[#0A0A0A] bg-white text-[#0A0A0A] text-xs font-semibold uppercase tracking-[0.12em] hover:bg-[#F8FAFC] transition-colors cursor-pointer"
+            >
+              <ArrowLeft className="w-4 h-4" aria-hidden="true" />
+              <span>Back to Editor</span>
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={onOpenInventory}
+            className="inline-flex items-center gap-1.5 h-10 px-3.5 border border-[#CBD5E1] bg-white text-[#334155] text-xs font-medium hover:border-[#0A0A0A] hover:text-[#0A0A0A] transition-colors cursor-pointer"
+          >
+            <Package className="w-3.5 h-3.5" aria-hidden="true" />
+            <span>Inventory ({products.length})</span>
+          </button>
+        </div>
+      </section>
+
+      {/* Post-Publish Confirmation Banner */}
+      {lastPublishedBatch.length > 0 && (
+        <section
+          role="status"
+          data-testid="quick-drop-published-banner"
+          className="bg-emerald-50 border border-emerald-300 p-5 space-y-4"
+        >
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="flex items-start gap-3">
+              <CheckCircle2 className="w-5 h-5 text-emerald-700 shrink-0 mt-0.5" aria-hidden="true" />
+              <div>
+                <p className="text-sm font-semibold text-emerald-950">
+                  Published {lastPublishedBatch.length} product
+                  {lastPublishedBatch.length === 1 ? '' : 's'} live to the store
+                </p>
+                <p className="text-xs text-emerald-800 mt-0.5">
+                  All published items are now live across the catalog, storefront, search, and sitemap.
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => setLastPublishedBatch([])}
+              className="text-xs font-medium text-emerald-800 hover:text-emerald-950 underline self-start sm:self-center cursor-pointer"
+            >
+              Dismiss
+            </button>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+            {lastPublishedBatch.map((prod) => (
+              <div
+                key={prod.id}
+                className="bg-white border border-emerald-200 p-3 flex items-center justify-between gap-3"
+              >
+                <div className="min-w-0">
+                  <p className="text-xs font-semibold text-[#0A0A0A] truncate">{prod.name}</p>
+                  <p className="text-[11px] font-mono text-[#64748B] truncate">
+                    {prod.sku} · {formatStorePrice(prod.price)}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => onOpenProduct?.(prod)}
+                  className="inline-flex items-center gap-1 px-2.5 py-1.5 bg-[#0A0A0A] text-white text-[10px] font-semibold uppercase tracking-[0.1em] hover:bg-[#262626] shrink-0 cursor-pointer"
+                >
+                  <span>View</span>
+                  <ArrowRight className="w-3 h-3" aria-hidden="true" />
+                </button>
+              </div>
+            ))}
           </div>
         </section>
       )}
 
-      {/* Main 2-Column Drop Studio */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-        {/* LEFT COLUMN: Drop Text + Drop Photos + Editable Fields */}
-        <div className="lg:col-span-7 space-y-6">
-          {/* STEP 1: PASTE OR DROP PRODUCT INFO */}
-          <section className="bg-white border border-[#E2E8F0]">
-            <div className="px-5 py-4 border-b border-[#E2E8F0] flex flex-wrap items-center justify-between gap-3">
-              <div>
-                <p className="text-[11px] font-mono uppercase tracking-[0.14em] text-[#1D4ED8] font-semibold">
-                  Step 1
-                </p>
-                <h2 className="font-display text-base font-bold text-[#0A0A0A] mt-0.5">
-                  Paste or Drop Product Details
-                </h2>
-              </div>
-
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  data-testid="quick-drop-load-sample-btn"
-                  onClick={handleLoadSample}
-                  className="h-8 px-3 border border-[#CBD5E1] bg-[#F8FAFC] text-xs font-semibold text-[#0A0A0A] hover:border-[#1D4ED8] hover:text-[#1D4ED8] transition-colors inline-flex items-center gap-1.5 cursor-pointer"
-                >
-                  <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
-                  <span>Load Example Format</span>
-                </button>
-                <button
-                  type="button"
-                  data-testid="quick-drop-clear-btn"
-                  onClick={handleClearAll}
-                  className="h-8 px-3 border border-[#E2E8F0] bg-white text-xs font-medium text-[#475569] hover:border-[#0A0A0A] hover:text-[#0A0A0A] transition-colors inline-flex items-center gap-1.5 cursor-pointer"
-                >
-                  <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
-                  <span>Clear All</span>
-                </button>
-              </div>
+      {/* Queue Bar: Collapsed List of Products to Add to Store + Prominent "+" Next Product Button */}
+      {panelMode === 'edit' && (
+      <section
+        aria-label="Products queued to add to store"
+        data-testid="quick-drop-queue-list"
+        className="bg-white border border-[#E2E8F0] p-4 sm:p-5 space-y-4"
+      >
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5">
+            <div className="w-8 h-8 bg-[#0A0A0A] text-white flex items-center justify-center shrink-0">
+              <Layers className="w-4 h-4" aria-hidden="true" />
             </div>
+            <div>
+              <h3 className="text-xs font-semibold uppercase tracking-[0.14em] text-[#0A0A0A]">
+                Products to Add to Store ({readyCount} ready
+                {collapsedDrafts.length > 0 ? ` · ${collapsedDrafts.length} collapsed` : ''})
+              </h3>
+              <p className="text-xs text-[#64748B]">
+                {panelMode === 'edit'
+                  ? `Currently editing Product #${activeDraft.sequenceNumber}. Fill it out, then click + to add another product.`
+                  : 'Reviewing all queued products before publishing to the live store.'}
+              </p>
+            </div>
+          </div>
 
-            <div
-              onDragOver={(e) => {
-                e.preventDefault();
-                setIsDraggingText(true);
-              }}
-              onDragLeave={() => setIsDraggingText(false)}
-              onDrop={handleTextAreaDrop}
-              className={`p-5 transition-colors ${isDraggingText ? 'bg-[#EFF6FF]' : 'bg-white'}`}
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              data-testid="quick-drop-add-next-btn"
+              data-can-add={canAddNext ? 'true' : 'false'}
+              aria-disabled={panelMode === 'edit' && !canAddNext}
+              onClick={handleOpenNextProduct}
+              title={
+                canAddNext
+                  ? 'Collapse current product into list and open a new blank product form'
+                  : 'Complete the current product first before adding the next product'
+              }
+              className={`inline-flex items-center gap-2 h-10 px-4 text-xs font-semibold uppercase tracking-[0.12em] border transition-colors cursor-pointer ${
+                canAddNext
+                  ? 'bg-[#0A0A0A] text-white border-[#0A0A0A] hover:bg-[#262626]'
+                  : 'bg-[#F8FAFC] text-[#64748B] border-[#CBD5E1] hover:border-[#94A3B8]'
+              }`}
             >
-              <label
-                htmlFor="quick-drop-raw-textarea"
-                className="block text-xs text-[#475569] mb-2"
-              >
-                Drop a <span className="font-mono text-[#0A0A0A]">.txt</span> file or paste product
-                details exactly like your catalog notes (supports ₦, $, £, Categories, Sizes, Stock,
-                Colors, SKU &amp; Description):
-              </label>
+              <Plus className="w-4 h-4" aria-hidden="true" />
+              <span>Add Next Product</span>
+            </button>
+          </div>
+        </div>
 
-              <textarea
-                ref={textAreaRef}
-                id="quick-drop-raw-textarea"
-                data-testid="quick-drop-text-input"
-                rows={8}
-                value={rawText}
-                onChange={(e) => handleRawTextChange(e.target.value)}
-                placeholder={`Product name: WILD AT HEART\n\nPrice: ₦254,000\n\nCategories: MEN Jackets\n\nDescription: Cream sherpa fleece zip jacket with brown suede shoulder panels, arched WILD AT HEART across the chest, a calm tiger face in the centre and BELVARAW below.`}
-                className="w-full p-3.5 border border-[#CBD5E1] bg-[#F8FAFC] text-sm text-[#0A0A0A] font-mono leading-relaxed placeholder:text-[#94A3B8] focus:bg-white focus:outline-none focus:border-[#1D4ED8] resize-y"
-              />
+        {addNextNotice && (
+          <div
+            role="alert"
+            data-testid="quick-drop-block-notice"
+            className="p-3 bg-amber-50 border border-amber-300 text-amber-900 text-xs flex items-start gap-2"
+          >
+            <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
+            <span>{addNextNotice}</span>
+          </div>
+        )}
 
-              {/* Auto-Detected Status Strip */}
-              <div className="mt-4 grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-xs">
-                <div className="border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-2">
-                  <span className="block text-[10px] font-mono uppercase tracking-[0.1em] text-[#64748B]">
-                    Detected Name
-                  </span>
-                  <span className="block font-semibold text-[#0A0A0A] truncate mt-0.5">
-                    {effectiveName || 'Waiting...'}
-                  </span>
-                </div>
-                <div className="border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-2">
-                  <span className="block text-[10px] font-mono uppercase tracking-[0.1em] text-[#64748B]">
-                    Detected Price
-                  </span>
-                  <span className="block font-mono font-semibold text-[#1D4ED8] truncate mt-0.5">
-                    {parsedNumericPrice !== null
-                      ? `${activeCurrencySymbol}${parsedNumericPrice.toLocaleString()}`
-                      : 'Waiting...'}
-                  </span>
-                </div>
-                <div className="border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-2">
-                  <span className="block text-[10px] font-mono uppercase tracking-[0.1em] text-[#64748B]">
-                    Department
-                  </span>
-                  <span className="block font-semibold text-[#0A0A0A] truncate mt-0.5">
-                    {effectiveCategory}
-                  </span>
-                </div>
-                <div className="border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-2">
-                  <span className="block text-[10px] font-mono uppercase tracking-[0.1em] text-[#64748B]">
-                    Auto SKU
-                  </span>
-                  <span className="block font-mono font-semibold text-[#0A0A0A] truncate mt-0.5">
-                    {effectiveSku}
-                  </span>
-                </div>
-              </div>
-            </div>
-          </section>
-
-          {/* STEP 2: DRAG & DROP PRODUCT PHOTOS */}
-          <section className="bg-white border border-[#E2E8F0]">
-            <div className="px-5 py-4 border-b border-[#E2E8F0] flex items-center justify-between gap-3">
-              <div>
-                <p className="text-[11px] font-mono uppercase tracking-[0.14em] text-[#1D4ED8] font-semibold">
-                  Step 2
-                </p>
-                <h2 className="font-display text-base font-bold text-[#0A0A0A] mt-0.5">
-                  Drop Product Photos
-                </h2>
-              </div>
-              <span className="text-xs font-mono text-[#475569] tabular-nums">
-                {images.length} / {QUICK_DROP_MAX_IMAGES} photos
-              </span>
-            </div>
-
-            <div className="p-5 space-y-4">
+        {/* Collapsed Product Rows */}
+        {collapsedDrafts.length > 0 && (
+          <div className="divide-y divide-[#E2E8F0] border border-[#E2E8F0]">
+            {collapsedDrafts.map((item) => (
               <div
-                data-testid="quick-drop-image-dropzone"
+                key={item.draft.id}
+                data-testid={`quick-drop-collapsed-item-${item.draft.sequenceNumber}`}
+                className="p-3 sm:px-4 bg-[#FAFAFA] hover:bg-[#F1F5F9] transition-colors flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+              >
+                <div className="flex items-center gap-3 min-w-0">
+                  <span className="w-7 h-7 bg-[#0A0A0A] text-white text-[11px] font-mono font-semibold flex items-center justify-center shrink-0">
+                    #{item.draft.sequenceNumber}
+                  </span>
+                  {item.draft.images[0] ? (
+                    <img
+                      src={item.draft.images[0]}
+                      alt={item.name || 'Product thumbnail'}
+                      className="w-10 h-10 object-cover border border-[#CBD5E1] shrink-0"
+                    />
+                  ) : (
+                    <div
+                      className="w-10 h-10 border border-[#CBD5E1] flex items-center justify-center shrink-0"
+                      style={{ backgroundColor: item.colorHex }}
+                      aria-hidden="true"
+                    >
+                      <Package className="w-4 h-4 text-white/80" />
+                    </div>
+                  )}
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <p className="text-sm font-semibold text-[#0A0A0A] truncate">
+                        {item.name || `Untitled Product #${item.draft.sequenceNumber}`}
+                      </p>
+                      <span
+                        className={`text-[10px] font-mono uppercase tracking-[0.1em] px-1.5 py-0.5 border ${
+                          item.isFilled
+                            ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                            : 'bg-amber-50 text-amber-800 border-amber-200'
+                        }`}
+                      >
+                        {item.isFilled
+                          ? 'Ready'
+                          : `Missing: ${item.missingRequirements.join(', ')}`}
+                      </span>
+                    </div>
+                    <p className="text-xs text-[#64748B] font-mono truncate mt-0.5">
+                      {item.sku} · {item.category} ·{' '}
+                      {item.basePriceUsd > 0
+                        ? formatCurrency(
+                            item.basePriceUsd,
+                            item.effectiveCurrency,
+                            storeSettings.exchangeRates
+                          )
+                        : 'Price needed'}{' '}
+                      · {item.totalUnits} units · {item.draft.images.length} photo
+                      {item.draft.images.length === 1 ? '' : 's'}
+                    </p>
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-2 shrink-0 self-end sm:self-center">
+                  <button
+                    type="button"
+                    data-testid={`quick-drop-edit-item-${item.draft.sequenceNumber}`}
+                    onClick={() => handleExpandCollapsedDraft(item.draft.id)}
+                    className="inline-flex items-center gap-1.5 h-8 px-3 border border-[#CBD5E1] bg-white text-[#0A0A0A] text-xs font-medium hover:border-[#0A0A0A] transition-colors cursor-pointer"
+                  >
+                    <Edit3 className="w-3.5 h-3.5" aria-hidden="true" />
+                    <span>Edit</span>
+                  </button>
+                  <button
+                    type="button"
+                    data-testid={`quick-drop-remove-item-${item.draft.sequenceNumber}`}
+                    onClick={() => handleRemoveDraft(item.draft.id)}
+                    aria-label={`Remove Product #${item.draft.sequenceNumber}`}
+                    className="inline-flex items-center justify-center w-8 h-8 border border-[#CBD5E1] bg-white text-[#64748B] hover:border-red-500 hover:text-red-600 transition-colors cursor-pointer"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
+      )}
+
+      {/* Publish Error Banner */}
+      {publishError && (
+        <div
+          role="alert"
+          className="p-4 bg-red-50 border border-red-200 text-red-800 text-xs flex items-start gap-2.5"
+        >
+          <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
+          <span>{publishError}</span>
+        </div>
+      )}
+
+      {/* ==================== MODE 1: BATCH REVIEW ALL BEFORE PUBLISHING ==================== */}
+      {panelMode === 'review' ? (
+        <section
+          data-testid="quick-drop-review-panel"
+          className="bg-white border border-[#E2E8F0] p-5 sm:p-6 space-y-6"
+        >
+          <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-5 border-b border-[#E2E8F0]">
+            <div>
+              <p className="text-[11px] font-mono uppercase tracking-[0.18em] text-[#64748B]">
+                FINAL PRE-PUBLISH CHECK
+              </p>
+              <h3 className="font-display text-lg sm:text-xl font-semibold text-[#0A0A0A] mt-1">
+                Review All {reviewSummary.readyDrafts.length} Product
+                {reviewSummary.readyDrafts.length === 1 ? '' : 's'} Before Publishing
+              </h3>
+              <p className="text-sm text-[#475569] mt-1">
+                Verify names, SKUs, categories, pricing, and stock levels below. Nothing is live in your store until you click <strong className="text-[#0A0A0A]">Publish Products to Store</strong>.
+              </p>
+            </div>
+
+            <div className="grid grid-cols-3 gap-3 shrink-0">
+              <div className="border border-[#E2E8F0] bg-[#F8FAFC] px-3.5 py-2.5">
+                <p className="text-[10px] font-mono uppercase tracking-[0.14em] text-[#64748B]">
+                  Products
+                </p>
+                <p className="text-lg font-mono font-bold text-[#0A0A0A] tabular-nums">
+                  {reviewSummary.readyDrafts.length}
+                </p>
+              </div>
+              <div className="border border-[#E2E8F0] bg-[#F8FAFC] px-3.5 py-2.5">
+                <p className="text-[10px] font-mono uppercase tracking-[0.14em] text-[#64748B]">
+                  Total Units
+                </p>
+                <p className="text-lg font-mono font-bold text-[#0A0A0A] tabular-nums">
+                  {totalReviewUnits}
+                </p>
+              </div>
+              <div className="border border-[#E2E8F0] bg-[#F8FAFC] px-3.5 py-2.5">
+                <p className="text-[10px] font-mono uppercase tracking-[0.14em] text-[#64748B]">
+                  Stock Value
+                </p>
+                <p className="text-sm sm:text-base font-mono font-bold text-[#0A0A0A] tabular-nums">
+                  {formatStorePrice(totalReviewValueUsd)}
+                </p>
+              </div>
+            </div>
+          </div>
+
+          {reviewSummary.incompleteDrafts.length > 0 && (
+            <div className="p-4 bg-amber-50 border border-amber-300 space-y-2">
+              <p className="text-xs font-semibold text-amber-950 flex items-center gap-2">
+                <AlertCircle className="w-4 h-4 shrink-0" aria-hidden="true" />
+                <span>
+                  {reviewSummary.incompleteDrafts.length} unfinished draft
+                  {reviewSummary.incompleteDrafts.length === 1 ? '' : 's'} will not be published until completed:
+                </span>
+              </p>
+              <div className="flex flex-wrap gap-2">
+                {reviewSummary.incompleteDrafts.map((item) => (
+                  <button
+                    key={item.draft.id}
+                    type="button"
+                    onClick={() => handleExpandCollapsedDraft(item.draft.id)}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-white border border-amber-400 text-xs font-medium text-amber-950 hover:bg-amber-100 cursor-pointer"
+                  >
+                    <span>
+                      Fix Product #{item.draft.sequenceNumber} (Missing{' '}
+                      {item.missingRequirements.join(', ')})
+                    </span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* Review Product List */}
+          <div className="space-y-3">
+            {reviewSummary.readyDrafts.map((item) => (
+              <article
+                key={item.draft.id}
+                data-testid={`quick-drop-review-item-${item.draft.sequenceNumber}`}
+                className="border border-[#E2E8F0] p-4 flex flex-col md:flex-row gap-4 bg-white"
+              >
+                <div className="w-full md:w-28 h-36 md:h-28 bg-[#F5F5F5] border border-[#E2E8F0] overflow-hidden shrink-0 relative">
+                  {item.draft.images[0] ? (
+                    <img
+                      src={item.draft.images[0]}
+                      alt={item.name}
+                      className="w-full h-full object-cover"
+                    />
+                  ) : (
+                    <div className="w-full h-full flex items-center justify-center p-2">
+                      <GarmentVisual
+                        product={item.previewProduct}
+                        colorHex={item.colorHex}
+                        accentHex={item.accentHex}
+                        className="w-full h-full"
+                      />
+                    </div>
+                  )}
+                  <span className="absolute top-1.5 left-1.5 bg-[#0A0A0A] text-white text-[10px] font-mono px-1.5 py-0.5">
+                    #{item.draft.sequenceNumber}
+                  </span>
+                </div>
+
+                <div className="flex-1 min-w-0 space-y-2">
+                  <div className="flex flex-wrap items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <h4 className="font-display text-base font-semibold text-[#0A0A0A]">
+                        {item.name}
+                      </h4>
+                      <p className="text-xs font-mono text-[#64748B] mt-0.5">
+                        SKU: {item.sku} · {item.category} · {item.collection}
+                      </p>
+                    </div>
+                    <div className="text-right">
+                      <p className="text-base font-mono font-bold text-[#0A0A0A] tabular-nums">
+                        {formatStorePrice(item.basePriceUsd)}
+                      </p>
+                      <p className="text-[11px] font-mono text-[#64748B]">
+                        {item.totalUnits} units · {item.draft.images.length} photo
+                        {item.draft.images.length === 1 ? '' : 's'}
+                      </p>
+                    </div>
+                  </div>
+
+                  <p className="text-xs text-[#475569] line-clamp-2 leading-relaxed">
+                    {item.description || 'Auto-generated Belvaraw product description.'}
+                  </p>
+
+                  <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+                    <div className="flex flex-wrap items-center gap-3 text-[11px] text-[#475569]">
+                      <span className="inline-flex items-center gap-1.5">
+                        <span
+                          className="w-3 h-3 rounded-full border border-[#CBD5E1]"
+                          style={{ backgroundColor: item.colorHex }}
+                        />
+                        {item.colorName}
+                      </span>
+                      <span className="font-mono">
+                        Sizes:{' '}
+                        {ALL_SIZES.filter((sz) => (item.sizeStock[sz] || 0) > 0)
+                          .map((sz) => `${sz}(${item.sizeStock[sz]})`)
+                          .join(' ')}
+                      </span>
+                      {item.featured && (
+                        <span className="text-[#0A0A0A] font-semibold uppercase tracking-[0.1em]">
+                          Featured
+                        </span>
+                      )}
+                      {item.sanitizedLink && (
+                        <span className="inline-flex items-center gap-1 text-[#1D4ED8]">
+                          <ExternalLink className="w-3 h-3" />
+                          External Link Attached
+                        </span>
+                      )}
+                    </div>
+
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => handleExpandCollapsedDraft(item.draft.id)}
+                        className="inline-flex items-center gap-1.5 h-8 px-3 border border-[#CBD5E1] text-xs font-medium text-[#0A0A0A] hover:border-[#0A0A0A] cursor-pointer"
+                      >
+                        <Edit3 className="w-3.5 h-3.5" aria-hidden="true" />
+                        <span>Edit</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleRemoveDraft(item.draft.id)}
+                        className="inline-flex items-center gap-1 h-8 px-2.5 border border-[#CBD5E1] text-xs text-[#64748B] hover:border-red-500 hover:text-red-600 cursor-pointer"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+                        <span>Remove</span>
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              </article>
+            ))}
+          </div>
+
+          {/* Review Footer Publish Action */}
+          <div className="pt-4 border-t border-[#E2E8F0] flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                disabled={publishing}
+                onClick={() => setPanelMode('edit')}
+                className="inline-flex items-center justify-center gap-2 h-11 px-5 border border-[#CBD5E1] bg-white text-[#0A0A0A] text-xs font-semibold uppercase tracking-[0.12em] hover:border-[#0A0A0A] cursor-pointer disabled:opacity-50"
+              >
+                <ArrowLeft className="w-4 h-4" aria-hidden="true" />
+                <span>Back to Products</span>
+              </button>
+              <button
+                type="button"
+                disabled={publishing}
+                onClick={handleOpenNextProduct}
+                className="inline-flex items-center justify-center gap-2 h-11 px-4 border border-[#0A0A0A] bg-white text-[#0A0A0A] text-xs font-semibold uppercase tracking-[0.12em] hover:bg-[#F8FAFC] cursor-pointer disabled:opacity-50"
+              >
+                <Plus className="w-4 h-4" aria-hidden="true" />
+                <span>Add Another Product</span>
+              </button>
+            </div>
+
+            <button
+              type="button"
+              data-testid="quick-drop-publish-all-btn"
+              disabled={publishing || reviewSummary.readyDrafts.length === 0}
+              onClick={handlePublishAllProducts}
+              className="inline-flex items-center justify-center gap-2.5 h-12 px-7 bg-[#0A0A0A] text-white text-xs font-semibold uppercase tracking-[0.16em] hover:bg-[#262626] transition-colors cursor-pointer disabled:opacity-50"
+            >
+              <CheckCircle2 className="w-4 h-4" aria-hidden="true" />
+              <span>
+                {publishing
+                  ? publishProgressText || 'Publishing Products...'
+                  : `Publish Products to Store (${reviewSummary.readyDrafts.length})`}
+              </span>
+            </button>
+          </div>
+        </section>
+      ) : (
+        /* ==================== MODE 2: ACTIVE PRODUCT EDITOR ==================== */
+        <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
+          {/* Left 7 Columns: Drop Text + Photos + Fine-Tune Controls */}
+          <div className="xl:col-span-7 space-y-6">
+            {/* Step 1: Drop / Paste Product Text */}
+            <section className="bg-white border border-[#E2E8F0] p-5 space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <span className="text-[10px] font-mono uppercase tracking-[0.18em] text-[#64748B]">
+                    PRODUCT #{activeDraft.sequenceNumber} · STEP 1 OF 3
+                  </span>
+                  <h3
+                    data-testid="quick-drop-active-heading"
+                    className="font-display text-base font-semibold text-[#0A0A0A]"
+                  >
+                    Drop or Paste Product #{activeDraft.sequenceNumber} Information
+                  </h3>
+                </div>
+
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    data-testid="quick-drop-load-sample"
+                    onClick={handleLoadSample}
+                    className="inline-flex items-center gap-1.5 h-8 px-3 border border-[#CBD5E1] bg-white text-xs font-medium text-[#334155] hover:border-[#0A0A0A] hover:text-[#0A0A0A] transition-colors cursor-pointer"
+                  >
+                    <ClipboardPaste className="w-3.5 h-3.5" aria-hidden="true" />
+                    <span>Load Example</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleClearCurrentDraft}
+                    className="inline-flex items-center gap-1.5 h-8 px-2.5 border border-[#CBD5E1] bg-white text-xs text-[#64748B] hover:border-[#0A0A0A] hover:text-[#0A0A0A] transition-colors cursor-pointer"
+                  >
+                    <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
+                    <span>Clear</span>
+                  </button>
+                </div>
+              </div>
+
+              <div
                 onDragOver={(e) => {
                   e.preventDefault();
-                  setIsDraggingImages(true);
+                  setIsDraggingText(true);
                 }}
-                onDragLeave={() => setIsDraggingImages(false)}
-                onDrop={handleImageDrop}
-                className={`border-2 border-dashed p-6 text-center transition-colors ${
-                  isDraggingImages
-                    ? 'border-[#1D4ED8] bg-[#EFF6FF]'
-                    : 'border-[#CBD5E1] bg-[#F8FAFC] hover:border-[#0A0A0A]'
+                onDragLeave={() => setIsDraggingText(false)}
+                onDrop={handleTextAreaDrop}
+                className={`relative border transition-colors ${
+                  isDraggingText
+                    ? 'border-[#0A0A0A] bg-[#F8FAFC]'
+                    : 'border-[#CBD5E1] bg-white'
                 }`}
               >
+                <textarea
+                  ref={textAreaRef}
+                  data-testid="quick-drop-textarea"
+                  rows={8}
+                  value={activeDraft.rawText}
+                  onChange={(e) => handleRawTextChange(e.target.value)}
+                  placeholder={`Drop a .txt file or paste product info directly, e.g.\n\nProduct name: NOCTURNE SUEDE FLIGHT JACKET\nPrice: ₦285,000\nCategories: MEN Jackets\nDescription: Heavyweight charcoal wool-blend flight jacket...`}
+                  className="w-full p-4 text-sm text-[#0A0A0A] placeholder:text-[#94A3B8] focus:outline-none resize-y leading-relaxed"
+                />
+              </div>
+
+              {/* Instant Detection Summary */}
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                <div className="flex flex-wrap items-center gap-3">
+                  <span
+                    className={
+                      activeEval.name.length >= 2
+                        ? 'text-emerald-700 font-medium'
+                        : 'text-[#94A3B8]'
+                    }
+                  >
+                    {activeEval.name.length >= 2 ? '✓ Name detected' : '○ Name needed'}
+                  </span>
+                  <span
+                    className={
+                      activeEval.basePriceUsd > 0
+                        ? 'text-emerald-700 font-medium'
+                        : 'text-[#94A3B8]'
+                    }
+                  >
+                    {activeEval.basePriceUsd > 0 ? '✓ Price detected' : '○ Price needed'}
+                  </span>
+                  <span className="text-emerald-700 font-medium">
+                    ✓ SKU: {activeEval.sku}
+                  </span>
+                </div>
+                <span className="font-mono text-[11px] text-[#64748B]">
+                  {activeEval.isFilled ? 'Ready for queue' : 'Fill required fields'}
+                </span>
+              </div>
+            </section>
+
+            {/* Step 2: Product Photos */}
+            <section className="bg-white border border-[#E2E8F0] p-5 space-y-4">
+              <div className="flex items-center justify-between gap-2">
+                <div>
+                  <span className="text-[10px] font-mono uppercase tracking-[0.18em] text-[#64748B]">
+                    STEP 2 OF 3 · OPTIONAL PHOTOS
+                  </span>
+                  <h3 className="font-display text-base font-semibold text-[#0A0A0A]">
+                    Product Photos ({activeDraft.images.length}/{QUICK_DROP_MAX_IMAGES})
+                  </h3>
+                </div>
                 <input
                   ref={fileInputRef}
                   type="file"
                   accept="image/*"
                   multiple
-                  data-testid="quick-drop-file-input"
-                  aria-label="Upload product photos"
                   onChange={handleImageInputChange}
-                  className="sr-only"
+                  className="hidden"
                 />
+                <button
+                  type="button"
+                  disabled={uploadingImages}
+                  onClick={() => fileInputRef.current?.click()}
+                  className="inline-flex items-center gap-1.5 h-9 px-3.5 border border-[#0A0A0A] bg-white text-[#0A0A0A] text-xs font-semibold uppercase tracking-[0.1em] hover:bg-[#F8FAFC] transition-colors cursor-pointer disabled:opacity-50"
+                >
+                  <Upload className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>{uploadingImages ? 'Optimizing...' : 'Add Photos'}</span>
+                </button>
+              </div>
 
-                <div className="flex flex-col items-center justify-center gap-2">
-                  {uploadingImages ? (
-                    <Loader2 className="w-7 h-7 text-[#1D4ED8] animate-spin" aria-hidden="true" />
-                  ) : (
-                    <Upload className="w-7 h-7 text-[#0A0A0A]" aria-hidden="true" />
-                  )}
-                  <p className="text-sm font-semibold text-[#0A0A0A]">
-                    {uploadingImages
-                      ? 'Optimizing photos for fast storefront loading...'
-                      : 'Drag & drop up to 10 product photos here'}
-                  </p>
-                  <p className="text-xs text-[#64748B] max-w-md">
-                    Or paste screenshots directly (Ctrl/Cmd + V). Photos are automatically
-                    compressed so multi-angle lookbooks load instantly and sync to your live store.
-                  </p>
-                  <div className="pt-2">
-                    <button
-                      type="button"
-                      disabled={uploadingImages || images.length >= QUICK_DROP_MAX_IMAGES}
-                      onClick={() => fileInputRef.current?.click()}
-                      className="h-9 px-4 bg-[#0A0A0A] text-white text-xs font-semibold hover:bg-[#1D4ED8] transition-colors disabled:opacity-50 inline-flex items-center gap-1.5 cursor-pointer"
-                    >
-                      <ImageIcon className="w-3.5 h-3.5" aria-hidden="true" />
-                      <span>Choose Photos from Device</span>
-                    </button>
-                  </div>
-                </div>
+              <div
+                onDragOver={(e) => {
+                  e.preventDefault();
+                  setIsDraggingImages(true);
+                }}
+                onDragLeave={() => setIsDraggingImages(false)}
+                onDrop={handleImagesDrop}
+                onClick={() => fileInputRef.current?.click()}
+                className={`border border-dashed p-5 text-center cursor-pointer transition-colors ${
+                  isDraggingImages
+                    ? 'border-[#0A0A0A] bg-[#F1F5F9]'
+                    : 'border-[#CBD5E1] bg-[#FAFAFA] hover:border-[#0A0A0A]'
+                }`}
+              >
+                <ImagePlus className="w-5 h-5 mx-auto text-[#64748B] mb-1.5" aria-hidden="true" />
+                <p className="text-xs font-medium text-[#0A0A0A]">
+                  Drag &amp; drop product photos here, or click to select
+                </p>
+                <p className="text-[11px] text-[#64748B] mt-0.5">
+                  Auto-compressed for fast storefront loading &amp; cloud sync.
+                </p>
               </div>
 
               {imageNotice && (
-                <p className="text-xs text-[#B45309] bg-amber-50 border border-amber-200 px-3 py-2 flex items-center gap-2">
-                  <AlertCircle className="w-4 h-4 shrink-0" aria-hidden="true" />
-                  <span>{imageNotice}</span>
+                <p className="text-xs text-amber-800 bg-amber-50 border border-amber-200 px-3 py-2">
+                  {imageNotice}
                 </p>
               )}
 
-              {images.length > 0 && (
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3" data-testid="quick-drop-photo-grid">
-                  {images.map((src, idx) => (
+              {activeDraft.images.length > 0 && (
+                <div className="grid grid-cols-3 sm:grid-cols-5 gap-2.5">
+                  {activeDraft.images.map((src, idx) => (
                     <div
                       key={`${idx}-${src.slice(0, 24)}`}
-                      className={`border bg-white overflow-hidden flex flex-col ${
-                        idx === 0 ? 'border-[#1D4ED8]' : 'border-[#E2E8F0]'
-                      }`}
+                      className="relative group border border-[#CBD5E1] aspect-square overflow-hidden bg-[#F5F5F5]"
                     >
-                      <button
-                        type="button"
-                        onClick={() => setPreviewSlideIndex(idx)}
-                        aria-label={`Preview photo ${idx + 1}`}
-                        className="relative aspect-[3/4] bg-[#F8FAFC] overflow-hidden cursor-pointer group"
-                      >
-                        <img
-                          src={src}
-                          alt={`Product photo ${idx + 1}`}
-                          className="w-full h-full object-cover object-top"
-                        />
-                        {idx === 0 && (
-                          <span className="absolute top-1.5 left-1.5 bg-[#0A0A0A] text-white text-[10px] font-mono uppercase tracking-[0.08em] px-1.5 py-0.5">
-                            Cover
-                          </span>
-                        )}
-                      </button>
-
-                      <div className="px-2 py-1.5 border-t border-[#E2E8F0] flex items-center justify-between gap-1 bg-[#F8FAFC]">
-                        <div className="flex items-center gap-0.5">
-                          <button
-                            type="button"
-                            disabled={idx === 0}
-                            onClick={() => handleMoveImage(idx, -1)}
-                            aria-label={`Move photo ${idx + 1} left`}
-                            className="w-6 h-6 inline-flex items-center justify-center text-[#334155] hover:bg-[#E2E8F0] disabled:opacity-30 cursor-pointer"
-                          >
-                            <ArrowLeft className="w-3 h-3" aria-hidden="true" />
-                          </button>
-                          <button
-                            type="button"
-                            disabled={idx === images.length - 1}
-                            onClick={() => handleMoveImage(idx, 1)}
-                            aria-label={`Move photo ${idx + 1} right`}
-                            className="w-6 h-6 inline-flex items-center justify-center text-[#334155] hover:bg-[#E2E8F0] disabled:opacity-30 cursor-pointer"
-                          >
-                            <ArrowRight className="w-3 h-3" aria-hidden="true" />
-                          </button>
-                          {idx > 0 && (
-                            <button
-                              type="button"
-                              onClick={() => handleSetCoverImage(idx)}
-                              aria-label={`Set photo ${idx + 1} as cover`}
-                              title="Set as cover photo"
-                              className="w-6 h-6 inline-flex items-center justify-center text-[#1D4ED8] hover:bg-[#DBEAFE] cursor-pointer"
-                            >
-                              <Star className="w-3 h-3" aria-hidden="true" />
-                            </button>
-                          )}
-                        </div>
+                      <img
+                        src={src}
+                        alt={`Product upload ${idx + 1}`}
+                        className="w-full h-full object-cover"
+                      />
+                      {idx === 0 ? (
+                        <span className="absolute top-1 left-1 bg-[#0A0A0A] text-white text-[9px] font-mono uppercase px-1.5 py-0.5">
+                          Cover
+                        </span>
+                      ) : (
                         <button
                           type="button"
-                          onClick={() => handleRemoveImage(idx)}
-                          aria-label={`Remove photo ${idx + 1}`}
-                          className="w-6 h-6 inline-flex items-center justify-center text-red-600 hover:bg-red-50 cursor-pointer"
+                          onClick={() => handleMakeCoverImage(idx)}
+                          className="absolute top-1 left-1 bg-white/95 text-[#0A0A0A] text-[9px] font-mono uppercase px-1.5 py-0.5 opacity-0 group-hover:opacity-100 transition-opacity cursor-pointer"
                         >
-                          <Trash2 className="w-3 h-3" aria-hidden="true" />
+                          Make Cover
                         </button>
-                      </div>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => handleRemoveImage(idx)}
+                        aria-label={`Remove photo ${idx + 1}`}
+                        className="absolute top-1 right-1 w-6 h-6 bg-black/80 text-white flex items-center justify-center hover:bg-red-600 transition-colors cursor-pointer"
+                      >
+                        <Trash2 className="w-3 h-3" aria-hidden="true" />
+                      </button>
                     </div>
                   ))}
                 </div>
               )}
-            </div>
-          </section>
+            </section>
 
-          {/* STEP 3: AUTO-FILLED STOREFRONT FIELDS (OPTIONAL FINE-TUNE) */}
-          <section className="bg-white border border-[#E2E8F0]">
-            <div className="px-5 py-4 border-b border-[#E2E8F0] flex items-center justify-between gap-3">
+            {/* Step 3: Auto-Detected Details & Fine-Tuning */}
+            <section className="bg-white border border-[#E2E8F0] p-5 space-y-5">
               <div>
-                <p className="text-[11px] font-mono uppercase tracking-[0.14em] text-[#1D4ED8] font-semibold">
-                  Step 3 · Auto-Filled
-                </p>
-                <h2 className="font-display text-base font-bold text-[#0A0A0A] mt-0.5">
-                  Review &amp; Fine-Tune Store Settings
-                </h2>
+                <span className="text-[10px] font-mono uppercase tracking-[0.18em] text-[#64748B]">
+                  STEP 3 OF 3 · FINE-TUNE BEFORE QUEUING
+                </span>
+                <h3 className="font-display text-base font-semibold text-[#0A0A0A]">
+                  Auto-Detected Product Details
+                </h3>
               </div>
-              <span className="text-xs text-[#64748B]">Everything updates live</span>
-            </div>
 
-            <div className="p-5 space-y-4">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div>
-                  <label
-                    htmlFor="qd-name"
-                    className="block text-xs font-semibold text-[#334155] mb-1.5"
-                  >
+                <div className="sm:col-span-2">
+                  <label className="block text-xs font-medium text-[#334155] mb-1">
                     Product Name *
                   </label>
                   <input
-                    id="qd-name"
                     type="text"
-                    maxLength={160}
-                    value={effectiveName}
-                    onChange={(e) => setOverrides((p) => ({ ...p, name: e.target.value }))}
-                    placeholder="e.g. WILD AT HEART"
-                    className="w-full h-10 px-3 border border-[#CBD5E1] bg-white text-sm text-[#0A0A0A] focus:outline-none focus:border-[#1D4ED8]"
+                    data-testid="quick-drop-name-input"
+                    value={activeEval.name}
+                    onChange={(e) => updateActiveOverrides({ name: e.target.value })}
+                    placeholder="e.g. Nocturne Suede Flight Jacket"
+                    className="w-full h-10 px-3 border border-[#CBD5E1] text-sm text-[#0A0A0A] focus:outline-none focus:border-[#0A0A0A]"
                   />
                 </div>
 
                 <div>
-                  <label
-                    htmlFor="qd-price"
-                    className="block text-xs font-semibold text-[#334155] mb-1.5"
-                  >
-                    Retail Price *
+                  <label className="block text-xs font-medium text-[#334155] mb-1">
+                    Retail Price ({getCurrencySymbol(activeEval.effectiveCurrency)}) *
                   </label>
                   <div className="flex">
                     <select
-                      aria-label="Price currency"
-                      value={effectiveCurrency}
+                      aria-label="Product price currency"
+                      value={activeEval.effectiveCurrency}
                       onChange={(e) =>
-                        setOverrides((p) => ({
-                          ...p,
-                          currency: e.target.value as StoreCurrency,
-                        }))
+                        updateActiveOverrides({ currency: e.target.value as StoreCurrency })
                       }
-                      className="h-10 px-2.5 border border-r-0 border-[#CBD5E1] bg-[#F8FAFC] text-xs font-mono font-semibold text-[#0A0A0A] focus:outline-none focus:border-[#1D4ED8]"
+                      className="h-10 px-2.5 border border-r-0 border-[#CBD5E1] bg-[#F8FAFC] text-xs font-mono text-[#0A0A0A] focus:outline-none"
                     >
-                      {CURRENCY_OPTIONS.map((cur) => (
-                        <option key={cur} value={cur}>
-                          {cur} ({getCurrencySymbol(cur)})
-                        </option>
-                      ))}
+                      <option value="NGN">NGN ₦</option>
+                      <option value="USD">USD $</option>
+                      <option value="GBP">GBP £</option>
                     </select>
                     <input
-                      id="qd-price"
                       type="text"
                       inputMode="decimal"
-                      value={effectivePriceInput}
-                      onChange={(e) => setOverrides((p) => ({ ...p, priceInput: e.target.value }))}
-                      placeholder="254000"
-                      className="flex-1 min-w-0 h-10 px-3 border border-[#CBD5E1] bg-white text-sm font-mono text-[#0A0A0A] focus:outline-none focus:border-[#1D4ED8]"
+                      data-testid="quick-drop-price-input"
+                      value={activeEval.priceDisplay}
+                      onChange={(e) => updateActiveOverrides({ priceAmount: e.target.value })}
+                      placeholder="185000"
+                      className="flex-1 min-w-0 h-10 px-3 border border-[#CBD5E1] text-sm font-mono text-[#0A0A0A] focus:outline-none focus:border-[#0A0A0A]"
                     />
                   </div>
                 </div>
 
                 <div>
-                  <label
-                    htmlFor="qd-category"
-                    className="block text-xs font-semibold text-[#334155] mb-1.5"
-                  >
-                    Store Department / Category
+                  <label className="block text-xs font-medium text-[#334155] mb-1">
+                    SKU (Auto-Unique) *
+                  </label>
+                  <input
+                    type="text"
+                    value={activeEval.sku}
+                    onChange={(e) => updateActiveOverrides({ sku: e.target.value })}
+                    className="w-full h-10 px-3 border border-[#CBD5E1] text-sm font-mono uppercase text-[#0A0A0A] focus:outline-none focus:border-[#0A0A0A]"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-medium text-[#334155] mb-1">
+                    Category
                   </label>
                   <select
-                    id="qd-category"
-                    value={effectiveCategory}
-                    onChange={(e) => setOverrides((p) => ({ ...p, category: e.target.value }))}
-                    className="w-full h-10 px-3 border border-[#CBD5E1] bg-white text-sm text-[#0A0A0A] focus:outline-none focus:border-[#1D4ED8]"
+                    value={activeEval.category}
+                    onChange={(e) =>
+                      updateActiveOverrides({ category: e.target.value as ProductCategory })
+                    }
+                    className="w-full h-10 px-3 border border-[#CBD5E1] bg-white text-sm text-[#0A0A0A] focus:outline-none focus:border-[#0A0A0A]"
                   >
-                    {!categoryChoices.includes(effectiveCategory) && (
-                      <option value={effectiveCategory}>{effectiveCategory}</option>
-                    )}
                     {categoryChoices.map((cat) => (
                       <option key={cat} value={cat}>
                         {cat}
@@ -934,444 +1330,262 @@ export function AdminQuickDropPanel({
                 </div>
 
                 <div>
-                  <label
-                    htmlFor="qd-collection"
-                    className="block text-xs font-semibold text-[#334155] mb-1.5"
-                  >
-                    Collection / Sub-Line
+                  <label className="block text-xs font-medium text-[#334155] mb-1">
+                    Collection Label
                   </label>
                   <input
-                    id="qd-collection"
                     type="text"
-                    maxLength={80}
-                    value={effectiveCollection}
-                    onChange={(e) => setOverrides((p) => ({ ...p, collection: e.target.value }))}
-                    placeholder="e.g. Men Jackets"
-                    className="w-full h-10 px-3 border border-[#CBD5E1] bg-white text-sm text-[#0A0A0A] focus:outline-none focus:border-[#1D4ED8]"
+                    value={activeEval.collection}
+                    onChange={(e) => updateActiveOverrides({ collection: e.target.value })}
+                    className="w-full h-10 px-3 border border-[#CBD5E1] text-sm uppercase text-[#0A0A0A] focus:outline-none focus:border-[#0A0A0A]"
                   />
                 </div>
 
                 <div>
-                  <label
-                    htmlFor="qd-sku"
-                    className="block text-xs font-semibold text-[#334155] mb-1.5"
-                  >
-                    SKU Code
-                  </label>
-                  <input
-                    id="qd-sku"
-                    type="text"
-                    maxLength={64}
-                    value={effectiveSku}
-                    onChange={(e) => setOverrides((p) => ({ ...p, sku: e.target.value }))}
-                    className="w-full h-10 px-3 border border-[#CBD5E1] bg-white text-sm font-mono uppercase text-[#0A0A0A] focus:outline-none focus:border-[#1D4ED8]"
-                  />
-                </div>
-
-                <div>
-                  <label
-                    htmlFor="qd-color"
-                    className="block text-xs font-semibold text-[#334155] mb-1.5"
-                  >
-                    Colorway &amp; Swatch
+                  <label className="block text-xs font-medium text-[#334155] mb-1">
+                    Colorway Name
                   </label>
                   <div className="flex items-center gap-2">
                     <input
                       type="color"
-                      aria-label="Primary color swatch"
-                      value={effectiveColorHex}
-                      onChange={(e) => setOverrides((p) => ({ ...p, colorHex: e.target.value }))}
-                      className="w-10 h-10 p-1 border border-[#CBD5E1] bg-white cursor-pointer shrink-0"
+                      aria-label="Color swatch"
+                      value={activeEval.colorHex}
+                      onChange={(e) => updateActiveOverrides({ colorHex: e.target.value })}
+                      className="w-10 h-10 border border-[#CBD5E1] p-0.5 bg-white cursor-pointer shrink-0"
                     />
                     <input
-                      id="qd-color"
                       type="text"
-                      maxLength={48}
-                      value={effectiveColorName}
-                      onChange={(e) => setOverrides((p) => ({ ...p, colorName: e.target.value }))}
-                      placeholder="Cream / Brown"
-                      className="flex-1 min-w-0 h-10 px-3 border border-[#CBD5E1] bg-white text-sm text-[#0A0A0A] focus:outline-none focus:border-[#1D4ED8]"
+                      value={activeEval.colorName}
+                      onChange={(e) => updateActiveOverrides({ colorName: e.target.value })}
+                      className="flex-1 min-w-0 h-10 px-3 border border-[#CBD5E1] text-sm text-[#0A0A0A] focus:outline-none focus:border-[#0A0A0A]"
                     />
                   </div>
                 </div>
-              </div>
 
-              {/* Per-Size Stock Grid */}
-              <div>
-                <div className="flex items-center justify-between mb-1.5">
-                  <span className="text-xs font-semibold text-[#334155]">
-                    Initial Stock by Size
-                  </span>
-                  <span className="text-xs font-mono text-[#475569] tabular-nums">
-                    Total: <strong className="text-[#0A0A0A]">{totalUnits}</strong> units
-                  </span>
-                </div>
-                <div className="grid grid-cols-3 sm:grid-cols-6 gap-2">
-                  {ALL_SIZES.map((sz) => (
-                    <div key={sz} className="border border-[#E2E8F0] bg-[#F8FAFC] p-2">
-                      <label
-                        htmlFor={`qd-size-${sz}`}
-                        className="block text-[11px] font-mono font-semibold text-[#475569] mb-1"
-                      >
-                        {sz}
-                      </label>
-                      <input
-                        id={`qd-size-${sz}`}
-                        type="number"
-                        min={0}
-                        max={200}
-                        value={effectiveSizeStock[sz]}
-                        onChange={(e) => handleSizeStockChange(sz, e.target.value)}
-                        className="w-full h-8 px-2 border border-[#CBD5E1] bg-white text-xs font-mono text-[#0A0A0A] focus:outline-none focus:border-[#1D4ED8]"
-                      />
-                    </div>
-                  ))}
-                </div>
-              </div>
-
-              <div>
-                <label
-                  htmlFor="qd-description"
-                  className="block text-xs font-semibold text-[#334155] mb-1.5"
-                >
-                  Storefront Description
-                </label>
-                <textarea
-                  id="qd-description"
-                  rows={3}
-                  maxLength={1200}
-                  value={effectiveDescription}
-                  onChange={(e) => setOverrides((p) => ({ ...p, description: e.target.value }))}
-                  placeholder="Garment fabric, fit details, graphics, and styling notes..."
-                  className="w-full p-3 border border-[#CBD5E1] bg-white text-sm text-[#0A0A0A] leading-relaxed focus:outline-none focus:border-[#1D4ED8]"
-                />
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 items-center">
-                <div>
-                  <label
-                    htmlFor="qd-link"
-                    className="block text-xs font-semibold text-[#334155] mb-1.5"
-                  >
-                    Optional External Link
+                <div className="flex items-end pb-1">
+                  <label className="inline-flex items-center gap-2.5 text-sm text-[#0A0A0A] cursor-pointer select-none">
+                    <input
+                      type="checkbox"
+                      checked={activeEval.featured}
+                      onChange={(e) => updateActiveOverrides({ featured: e.target.checked })}
+                      className="w-4 h-4 accent-[#0A0A0A]"
+                    />
+                    <span className="inline-flex items-center gap-1.5 font-medium">
+                      <Star className="w-3.5 h-3.5 text-[#0A0A0A]" aria-hidden="true" />
+                      Feature on Storefront Homepage
+                    </span>
                   </label>
-                  <input
-                    id="qd-link"
-                    type="url"
-                    maxLength={500}
-                    value={effectiveExternalLink}
-                    onChange={(e) =>
-                      setOverrides((p) => ({ ...p, externalProductUrl: e.target.value }))
-                    }
-                    placeholder="https://..."
-                    className="w-full h-10 px-3 border border-[#CBD5E1] bg-white text-sm text-[#0A0A0A] focus:outline-none focus:border-[#1D4ED8]"
+                </div>
+
+                <div className="sm:col-span-2">
+                  <label className="block text-xs font-medium text-[#334155] mb-1">
+                    Product Description
+                  </label>
+                  <textarea
+                    rows={3}
+                    value={activeEval.description}
+                    onChange={(e) => updateActiveOverrides({ description: e.target.value })}
+                    className="w-full p-3 border border-[#CBD5E1] text-sm text-[#0A0A0A] focus:outline-none focus:border-[#0A0A0A]"
                   />
                 </div>
 
-                <label className="flex items-center gap-2.5 pt-5 cursor-pointer select-none">
-                  <input
-                    type="checkbox"
-                    checked={effectiveFeatured}
-                    onChange={(e) => setOverrides((p) => ({ ...p, featured: e.target.checked }))}
-                    className="w-4 h-4 accent-[#1D4ED8] cursor-pointer"
-                  />
-                  <span className="text-sm font-medium text-[#0A0A0A]">
-                    Feature on Storefront Home &amp; New Drops
-                  </span>
-                </label>
-              </div>
-            </div>
-          </section>
-        </div>
-
-        {/* RIGHT COLUMN: LIVE STOREFRONT PREVIEW & ONE-CLICK PUBLISH */}
-        <aside className="lg:col-span-5 lg:sticky lg:top-24 space-y-5">
-          <section className="bg-white border border-[#E2E8F0]">
-            <div className="px-5 py-4 border-b border-[#E2E8F0] flex items-center justify-between">
-              <div>
-                <p className="text-[11px] font-mono uppercase tracking-[0.14em] text-[#64748B]">
-                  Live Storefront Preview
-                </p>
-                <h2 className="font-display text-base font-bold text-[#0A0A0A] mt-0.5">
-                  How Customers Will See It
-                </h2>
-              </div>
-              <span className="text-xs font-mono text-[#1D4ED8] font-semibold">
-                {displayCurrency}
-              </span>
-            </div>
-
-            <div className="p-5">
-              {/* Storefront Product Card Simulation */}
-              <div
-                data-testid="quick-drop-live-preview"
-                className="border border-[#E2E8F0] bg-white overflow-hidden"
-              >
-                <div className="relative h-[280px] bg-[#F5F5F5] flex items-center justify-center overflow-hidden">
-                  {activePreviewImage ? (
-                    <img
-                      src={activePreviewImage}
-                      alt={previewProduct.name}
-                      className="h-full w-auto max-w-full object-contain"
-                    />
-                  ) : (
-                    <div className="h-full aspect-[3/4]">
-                      <GarmentVisual
-                        product={previewProduct}
-                        colorHex={effectiveColorHex}
-                        accentHex={effectiveAccentHex}
-                        className="w-full h-full"
-                      />
-                    </div>
-                  )}
-
-                  <div className="absolute top-3 left-3 bg-[#0A0A0A] text-white text-[10px] font-mono uppercase tracking-[0.12em] px-2 py-1">
-                    {effectiveCollection || effectiveCategory}
-                  </div>
-
-                  {images.length > 1 && (
-                    <div className="absolute bottom-3 right-3 bg-white/95 border border-[#E2E8F0] text-[#0A0A0A] text-[10px] font-mono px-2 py-0.5">
-                      {safePreviewSlide + 1} / {images.length} photos
-                    </div>
-                  )}
-                </div>
-
-                {images.length > 1 && (
-                  <div className="px-3 py-2 border-t border-[#E2E8F0] bg-[#F8FAFC] flex items-center gap-1.5 overflow-x-auto">
-                    {images.map((img, i) => (
-                      <button
-                        key={i}
-                        type="button"
-                        onClick={() => setPreviewSlideIndex(i)}
-                        aria-label={`Select preview photo ${i + 1}`}
-                        className={`w-10 h-12 shrink-0 overflow-hidden border cursor-pointer ${
-                          i === safePreviewSlide ? 'border-[#0A0A0A]' : 'border-[#CBD5E1] opacity-70'
-                        }`}
-                      >
-                        <img
-                          src={img}
-                          alt={`Thumbnail ${i + 1}`}
-                          className="w-full h-full object-cover object-top"
+                <div className="sm:col-span-2">
+                  <label className="block text-xs font-medium text-[#334155] mb-1.5">
+                    Size Inventory ({activeEval.totalUnits} total units)
+                  </label>
+                  <div className="grid grid-cols-3 sm:grid-cols-6 gap-2">
+                    {ALL_SIZES.map((sz) => (
+                      <div key={sz} className="border border-[#E2E8F0] p-2 bg-[#FAFAFA]">
+                        <span className="block text-[10px] font-mono font-semibold text-[#64748B] mb-1">
+                          {sz}
+                        </span>
+                        <input
+                          type="number"
+                          min={0}
+                          max={500}
+                          value={activeEval.sizeStock[sz] ?? 0}
+                          onChange={(e) => handleSizeStockChange(sz, e.target.value)}
+                          className="w-full h-8 px-2 border border-[#CBD5E1] bg-white text-xs font-mono text-[#0A0A0A] focus:outline-none focus:border-[#0A0A0A]"
                         />
-                      </button>
+                      </div>
                     ))}
                   </div>
-                )}
+                </div>
 
-                <div className="p-4 space-y-2.5 border-t border-[#E2E8F0]">
-                  <div className="flex items-start justify-between gap-3">
-                    <div className="min-w-0">
-                      <p className="text-[11px] font-mono uppercase tracking-[0.1em] text-[#64748B]">
-                        {effectiveCategory} · {effectiveSku}
-                      </p>
-                      <h3 className="font-display text-base font-bold text-[#0A0A0A] truncate mt-0.5">
-                        {effectiveName ? effectiveName.toUpperCase() : 'YOUR PRODUCT NAME'}
-                      </h3>
-                    </div>
-                    <div className="text-right shrink-0">
-                      <p className="font-mono text-sm font-bold text-[#0A0A0A] tabular-nums">
-                        {effectiveBasePriceUsd > 0
-                          ? formatStorePrice(effectiveBasePriceUsd)
-                          : formatStorePrice(0)}
-                      </p>
-                      {effectiveBasePriceUsd > 0 && effectiveCurrency !== displayCurrency && (
-                        <p className="font-mono text-[10px] text-[#64748B] tabular-nums">
-                          {formatCurrency(
-                            effectiveBasePriceUsd,
-                            effectiveCurrency,
-                            storeSettings.exchangeRates
-                          )}
-                        </p>
-                      )}
-                    </div>
-                  </div>
-
-                  <p className="text-xs text-[#475569] line-clamp-3 leading-relaxed">
-                    {effectiveDescription ||
-                      'Product description will appear here on the product detail page and quick view drawer.'}
-                  </p>
-
-                  <div className="pt-2 border-t border-[#F1F5F9] flex items-center justify-between gap-2 text-xs">
-                    <span className="inline-flex items-center gap-1.5 text-[#334155]">
-                      <span
-                        className="w-3.5 h-3.5 border border-black/20 inline-block shrink-0"
-                        style={{ backgroundColor: effectiveColorHex }}
-                        aria-hidden="true"
-                      />
-                      <span className="truncate max-w-[130px]">{effectiveColorName}</span>
-                    </span>
-                    <span className="font-mono text-[11px] text-[#475569] tabular-nums">
-                      {ALL_SIZES.filter((s) => effectiveSizeStock[s] > 0).join(' · ') || 'No sizes'}
-                    </span>
-                  </div>
+                <div className="sm:col-span-2">
+                  <label className="block text-xs font-medium text-[#334155] mb-1">
+                    Optional External Product Link (https://...)
+                  </label>
+                  <input
+                    type="url"
+                    value={activeEval.externalProductUrl}
+                    onChange={(e) =>
+                      updateActiveOverrides({ externalProductUrl: e.target.value })
+                    }
+                    placeholder="https://..."
+                    className="w-full h-10 px-3 border border-[#CBD5E1] text-sm font-mono text-[#0A0A0A] focus:outline-none focus:border-[#0A0A0A]"
+                  />
                 </div>
               </div>
+            </section>
+          </div>
 
-              {/* Readiness Checklist */}
-              <div className="mt-4 border border-[#E2E8F0] bg-[#F8FAFC] p-3.5 space-y-2">
-                <p className="text-[11px] font-mono uppercase tracking-[0.12em] text-[#475569] font-semibold">
-                  Auto-Publish Checklist
+          {/* Right 5 Columns: Live Storefront Card Preview + Multi-Product Actions */}
+          <aside className="xl:col-span-5 xl:sticky xl:top-24 space-y-4">
+            <section className="bg-white border border-[#E2E8F0] p-5 space-y-4">
+              <div className="flex items-center justify-between">
+                <p className="text-[11px] font-mono uppercase tracking-[0.16em] text-[#475569] inline-flex items-center gap-1.5">
+                  <Eye className="w-3.5 h-3.5 text-[#0A0A0A]" aria-hidden="true" />
+                  <span>Live Preview · Product #{activeDraft.sequenceNumber}</span>
                 </p>
-                <div className="grid grid-cols-2 gap-1.5 text-xs">
-                  {[
-                    { label: 'Product Name', ok: Boolean(effectiveName.trim()) },
-                    {
-                      label: 'Retail Price',
-                      ok: parsedNumericPrice !== null && effectiveBasePriceUsd > 0,
-                    },
-                    { label: `Category (${effectiveCategory})`, ok: Boolean(effectiveCategory) },
-                    {
-                      label:
-                        images.length > 0
-                          ? `${images.length} Photo${images.length === 1 ? '' : 's'} Ready`
-                          : 'Photos (Optional)',
-                      ok: images.length > 0,
-                      optional: true,
-                    },
-                  ].map((item) => (
+                <span
+                  className={`text-[10px] font-mono uppercase tracking-[0.12em] px-2 py-0.5 border ${
+                    activeEval.isFilled
+                      ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                      : 'bg-amber-50 text-amber-800 border-amber-200'
+                  }`}
+                >
+                  {activeEval.isFilled ? 'Filled & Ready' : 'Draft'}
+                </span>
+              </div>
+
+              <div className="relative aspect-[4/5] bg-[#F5F5F5] border border-[#E2E8F0] overflow-hidden">
+                {activeDraft.images.length > 0 ? (
+                  <>
+                    <img
+                      src={activeDraft.images[safeSlideIndex]}
+                      alt={activeEval.name || 'Product preview'}
+                      className="w-full h-full object-cover"
+                    />
+                    {activeDraft.images.length > 1 && (
+                      <div className="absolute inset-x-2 bottom-2 flex items-center justify-between">
+                        <button
+                          type="button"
+                          aria-label="Previous preview photo"
+                          onClick={() =>
+                            setPreviewSlideIndex(
+                              (prev) => (prev - 1 + totalPreviewSlides) % totalPreviewSlides
+                            )
+                          }
+                          className="w-8 h-8 bg-white/90 text-[#0A0A0A] flex items-center justify-center hover:bg-white cursor-pointer"
+                        >
+                          <ChevronLeft className="w-4 h-4" />
+                        </button>
+                        <span className="bg-black/75 text-white text-[10px] font-mono px-2 py-0.5">
+                          {safeSlideIndex + 1} / {totalPreviewSlides}
+                        </span>
+                        <button
+                          type="button"
+                          aria-label="Next preview photo"
+                          onClick={() =>
+                            setPreviewSlideIndex((prev) => (prev + 1) % totalPreviewSlides)
+                          }
+                          className="w-8 h-8 bg-white/90 text-[#0A0A0A] flex items-center justify-center hover:bg-white cursor-pointer"
+                        >
+                          <ChevronRight className="w-4 h-4" />
+                        </button>
+                      </div>
+                    )}
+                  </>
+                ) : (
+                  <div className="w-full h-full flex items-center justify-center p-8">
+                    <GarmentVisual
+                      product={activeEval.previewProduct}
+                      colorHex={activeEval.colorHex}
+                      accentHex={activeEval.accentHex}
+                      className="w-full h-full"
+                    />
+                  </div>
+                )}
+              </div>
+
+              <div className="space-y-1.5">
+                <p className="text-[11px] font-mono uppercase tracking-[0.14em] text-[#64748B]">
+                  {activeEval.category} · {activeEval.collection}
+                </p>
+                <div className="flex items-baseline justify-between gap-3">
+                  <h4 className="font-display text-base font-semibold text-[#0A0A0A]">
+                    {activeEval.name || 'Product Title Preview'}
+                  </h4>
+                  <span className="font-mono text-sm font-semibold text-[#0A0A0A] tabular-nums shrink-0">
+                    {activeEval.basePriceUsd > 0
+                      ? formatStorePrice(activeEval.basePriceUsd)
+                      : '—'}
+                  </span>
+                </div>
+                <p className="text-xs text-[#64748B] line-clamp-2 leading-relaxed">
+                  {activeEval.previewProduct.description}
+                </p>
+              </div>
+
+              {/* Action Buttons — Never auto-publish; either + Add Next or Review All */}
+              <div className="pt-3 border-t border-[#E2E8F0] space-y-2.5">
+                <button
+                  type="button"
+                  onClick={handleOpenNextProduct}
+                  className={`w-full h-11 px-4 inline-flex items-center justify-center gap-2 text-xs font-semibold uppercase tracking-[0.14em] border transition-colors cursor-pointer ${
+                    canAddNext
+                      ? 'border-[#0A0A0A] bg-white text-[#0A0A0A] hover:bg-[#F8FAFC]'
+                      : 'border-[#CBD5E1] bg-[#F8FAFC] text-[#94A3B8]'
+                  }`}
+                >
+                  <Plus className="w-4 h-4" aria-hidden="true" />
+                  <span>Collapse &amp; Add Next Product</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={handleOpenReview}
+                  className={`w-full h-11 px-4 inline-flex items-center justify-center gap-2 text-xs font-semibold uppercase tracking-[0.14em] transition-colors cursor-pointer ${
+                    readyCount > 0
+                      ? 'bg-[#0A0A0A] text-white hover:bg-[#262626]'
+                      : 'bg-[#E2E8F0] text-[#64748B]'
+                  }`}
+                >
+                  <ListChecks className="w-4 h-4" aria-hidden="true" />
+                  <span>
+                    Review All Products ({readyCount}) &amp; Publish
+                  </span>
+                </button>
+
+                {!activeEval.isFilled && (
+                  <p className="text-[11px] text-[#64748B] text-center">
+                    Required to unlock + :{' '}
+                    <span className="font-medium text-[#0A0A0A]">
+                      {activeEval.missingRequirements.join(', ')}
+                    </span>
+                  </p>
+                )}
+              </div>
+            </section>
+
+            {/* Session Published History */}
+            {sessionPublished.length > 0 && (
+              <section className="bg-white border border-[#E2E8F0] p-4 space-y-2.5">
+                <p className="text-[11px] font-mono uppercase tracking-[0.14em] text-[#475569]">
+                  Published This Session ({sessionPublished.length})
+                </p>
+                <div className="divide-y divide-[#F1F5F9]">
+                  {sessionPublished.slice(0, 6).map((prod) => (
                     <div
-                      key={item.label}
-                      className={`flex items-center gap-1.5 ${
-                        item.ok
-                          ? 'text-emerald-700 font-medium'
-                          : item.optional
-                          ? 'text-[#64748B]'
-                          : 'text-[#B45309]'
-                      }`}
+                      key={prod.id}
+                      className="py-2 flex items-center justify-between gap-2 text-xs"
                     >
-                      <Check
-                        className={`w-3.5 h-3.5 shrink-0 ${
-                          item.ok ? 'opacity-100' : 'opacity-30'
-                        }`}
-                        aria-hidden="true"
-                      />
-                      <span className="truncate">{item.label}</span>
+                      <span className="font-medium text-[#0A0A0A] truncate">{prod.name}</span>
+                      <button
+                        type="button"
+                        onClick={() => onOpenProduct?.(prod)}
+                        className="text-[#1D4ED8] hover:underline shrink-0 cursor-pointer"
+                      >
+                        Open
+                      </button>
                     </div>
                   ))}
                 </div>
-              </div>
-
-              {(publishError || missingRequirements.length > 0) && (
-                <div
-                  role="alert"
-                  className="mt-3 border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs text-amber-900 space-y-1"
-                >
-                  {publishError ? (
-                    <p>{publishError}</p>
-                  ) : (
-                    missingRequirements.map((msg) => <p key={msg}>{msg}</p>)
-                  )}
-                </div>
-              )}
-
-              {/* Primary Publish Action */}
-              <button
-                type="button"
-                data-testid="quick-drop-publish-btn"
-                disabled={!canPublish}
-                onClick={handlePublish}
-                className="mt-4 w-full h-12 px-5 bg-[#0A0A0A] text-white text-sm font-semibold hover:bg-[#1D4ED8] transition-colors disabled:bg-[#CBD5E1] disabled:text-[#64748B] disabled:cursor-not-allowed inline-flex items-center justify-center gap-2 cursor-pointer"
-              >
-                {publishing ? (
-                  <>
-                    <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
-                    <span>Publishing to Live Store...</span>
-                  </>
-                ) : (
-                  <>
-                    <Layers className="w-4 h-4" aria-hidden="true" />
-                    <span>Publish Product to Store</span>
-                  </>
-                )}
-              </button>
-
-              <p className="mt-2.5 text-[11px] text-[#64748B] leading-relaxed">
-                Automatically creates the live product page, adds it to Storefront Home, Catalog,
-                matching Department filter, Sitemap, Search, Bag &amp; Checkout, and syncs to cloud
-                inventory.
-              </p>
-            </div>
-          </section>
-
-          {/* Supported Format Quick Reference */}
-          <section className="bg-white border border-[#E2E8F0] p-4 space-y-2">
-            <div className="flex items-center gap-2 text-xs font-semibold text-[#0A0A0A]">
-              <FileText className="w-4 h-4 text-[#1D4ED8]" aria-hidden="true" />
-              <span>Supported Quick Drop Format</span>
-            </div>
-            <p className="text-xs text-[#475569] leading-relaxed">
-              Paste your details just like you send them in chat — the parser automatically detects{' '}
-              <span className="font-mono text-[#0A0A0A]">Product name</span>,{' '}
-              <span className="font-mono text-[#0A0A0A]">Price</span> (₦ / $ / £),{' '}
-              <span className="font-mono text-[#0A0A0A]">Categories</span>,{' '}
-              <span className="font-mono text-[#0A0A0A]">Description</span>, plus optional{' '}
-              <span className="font-mono text-[#0A0A0A]">Sizes</span>,{' '}
-              <span className="font-mono text-[#0A0A0A]">Stock</span>,{' '}
-              <span className="font-mono text-[#0A0A0A]">Colors</span>, and{' '}
-              <span className="font-mono text-[#0A0A0A]">SKU</span>.
-            </p>
-            <div className="inline-flex items-center gap-1.5 text-[11px] text-[#64748B] pt-1">
-              <ClipboardPaste className="w-3.5 h-3.5" aria-hidden="true" />
-              <span>Tip: You can drop text + multiple photos at once onto the drop areas.</span>
-            </div>
-          </section>
-        </aside>
-      </div>
-
-      {/* Session Published History */}
-      {sessionPublished.length > 0 && (
-        <section className="bg-white border border-[#E2E8F0]">
-          <div className="px-5 py-3.5 border-b border-[#E2E8F0] flex items-center justify-between">
-            <h2 className="font-display text-sm font-bold text-[#0A0A0A]">
-              Published in This Session ({sessionPublished.length})
-            </h2>
-            {onOpenInventory && (
-              <button
-                type="button"
-                onClick={onOpenInventory}
-                className="text-xs font-semibold text-[#1D4ED8] hover:underline cursor-pointer"
-              >
-                Manage All Products
-              </button>
+              </section>
             )}
-          </div>
-          <div className="divide-y divide-[#E2E8F0]">
-            {sessionPublished.map((item) => (
-              <div
-                key={item.id}
-                className="px-5 py-3 flex items-center justify-between gap-4 hover:bg-[#F8FAFC]"
-              >
-                <div className="flex items-center gap-3 min-w-0">
-                  <div className="w-10 h-12 shrink-0 border border-[#E2E8F0] bg-[#F8FAFC] overflow-hidden">
-                    <GarmentVisual
-                      product={item}
-                      colorHex={item.colors[0]?.hex}
-                      accentHex={item.colors[0]?.accentHex}
-                      className="w-full h-full"
-                      compact
-                    />
-                  </div>
-                  <div className="min-w-0">
-                    <p className="text-sm font-semibold text-[#0A0A0A] truncate">{item.name}</p>
-                    <p className="text-xs font-mono text-[#64748B]">
-                      {item.sku} · {item.category} · {formatStorePrice(item.price)}
-                    </p>
-                  </div>
-                </div>
-                {onOpenProduct && (
-                  <button
-                    type="button"
-                    onClick={() => onOpenProduct(item)}
-                    className="h-8 px-3 border border-[#CBD5E1] text-xs font-semibold text-[#0A0A0A] hover:border-[#1D4ED8] hover:text-[#1D4ED8] inline-flex items-center gap-1 shrink-0 cursor-pointer"
-                  >
-                    <span>View Live</span>
-                    <ArrowUpRight className="w-3.5 h-3.5" aria-hidden="true" />
-                  </button>
-                )}
-              </div>
-            ))}
-          </div>
-        </section>
+          </aside>
+        </div>
       )}
     </div>
   );

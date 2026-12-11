@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowUpRight, ChevronLeft, ChevronRight, Minus, Plus, X } from 'lucide-react';
 import { EDITORIAL_IMAGES } from '../data/catalog';
 import { useStore } from '../context/StoreContext';
+import { useBodyScrollLock } from '../hooks/useBodyScrollLock';
 import type { Product, SizeKey } from '../types';
 import {
   ALL_SIZES,
@@ -38,6 +39,8 @@ export function QuickViewDrawer({
   const dragStartXRef = useRef<number | null>(null);
   const dragScrollLeftRef = useRef<number>(0);
   const didDragRef = useRef<boolean>(false);
+
+  useBodyScrollLock(Boolean(product));
 
   useEffect(() => {
     if (!product) return;
@@ -163,7 +166,7 @@ export function QuickViewDrawer({
       />
 
       {/* LEFT Slide-Over Panel */}
-      <div className="relative z-10 w-full max-w-[540px] bg-white h-full flex flex-col overflow-y-auto shadow-2xl border-r border-[#EAEAEA] animate-rfh-slide-left">
+      <div className="relative z-10 w-full max-w-[540px] bg-white h-full flex flex-col overflow-y-auto overscroll-contain shadow-2xl border-r border-[#EAEAEA] animate-rfh-slide-left">
         {/* Header Bar */}
         <div className="flex items-center justify-between px-6 sm:px-8 h-16 border-b border-[#EAEAEA] shrink-0">
           <h2 className="text-[13px] font-medium tracking-[0.2em] uppercase text-[#111111]">

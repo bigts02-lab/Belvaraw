@@ -36,6 +36,7 @@ import {
   YAxis,
 } from 'recharts';
 import { useStore } from '../context/StoreContext';
+import { useBodyScrollLock } from '../hooks/useBodyScrollLock';
 import type { OrderStatus, Product, StoreOrder } from '../types';
 import {
   getActivePaymentProviders,
@@ -55,6 +56,7 @@ import { AdminReviewsPanel } from './AdminReviewsPanel';
 import { AdminStoreSettingsPanel } from './AdminStoreSettingsPanel';
 import { AdminUsersPanel } from './AdminUsersPanel';
 import type { AuthModalMode } from './AuthModal';
+import { BelvarawLogo } from './BelvarawLogo';
 import { GarmentVisual } from './GarmentVisual';
 
 export type AdminTab =
@@ -131,7 +133,7 @@ const ADMIN_MENU_GROUPS: AdminMenuGroup[] = [
       {
         key: 'quick-drop',
         label: 'Quick Drop Product',
-        description: 'Paste raw product details & drop photos to auto-parse and publish live in one click.',
+        description: 'Add multiple products with +, review every queued item, and publish them together.',
         icon: Upload,
       },
       {
@@ -275,6 +277,7 @@ export function AdminDashboard({
 
   const [activeTab, setActiveTab] = useState<AdminTab>(resolveInitialAdminTab);
   const [adminMenuOpen, setAdminMenuOpen] = useState(false);
+  useBodyScrollLock(adminMenuOpen);
   const [expandedGroups, setExpandedGroups] = useState<Record<AdminMenuGroupId, boolean>>({
     dashboard: true,
     catalog: true,
@@ -544,8 +547,9 @@ export function AdminDashboard({
       {/* Desktop Persistent Sidebar — Crisp Black, White & Blue */}
       <aside className="hidden lg:flex w-[272px] sticky top-0 h-screen bg-[#0A0A0A] text-white border-r border-[#1E293B] shrink-0 flex-col">
         <div className="h-16 px-5 flex items-center justify-between border-b border-white/10">
-          <span className="font-display text-sm font-bold tracking-tight text-white truncate">
-            Belvaraw Raw Fashion Hub
+          <span className="inline-flex items-center gap-2.5 font-display text-sm font-bold tracking-[0.22em] uppercase text-white truncate">
+            <BelvarawLogo size="xs" tone="light" />
+            <span>BELVARAW</span>
           </span>
           <span className="text-xs font-mono font-semibold text-[#60A5FA]">
             {displayCurrency}

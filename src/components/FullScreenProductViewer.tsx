@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { PanelLeftClose, PanelLeftOpen, X } from 'lucide-react';
 import { EDITORIAL_IMAGES } from '../data/catalog';
+import { useBodyScrollLock } from '../hooks/useBodyScrollLock';
 import type { Product } from '../types';
 import {
   computeActiveSampleIndex,
@@ -56,6 +57,8 @@ export function FullScreenProductViewer({
     onClose();
   }, [onClose]);
 
+  useBodyScrollLock(Boolean(product));
+
   useEffect(() => {
     if (!product) return;
     closingRef.current = false;
@@ -66,9 +69,6 @@ export function FullScreenProductViewer({
     const boundedStart = Math.max(0, initialSlideIndex);
     setActiveIndex(boundedStart);
 
-    const prevOverflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
-
     requestAnimationFrame(() => {
       const el = scrollerRef.current;
       if (el) {
@@ -76,10 +76,6 @@ export function FullScreenProductViewer({
         el.scrollTo({ top: boundedStart * vh, behavior: 'auto' });
       }
     });
-
-    return () => {
-      document.body.style.overflow = prevOverflow;
-    };
   }, [product, initialColor, initialSlideIndex]);
 
   useEffect(() => {

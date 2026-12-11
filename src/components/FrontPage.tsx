@@ -4,6 +4,7 @@ import { STOREFRONT_DESIGN_IMAGES } from '../data/catalog';
 import { useStore } from '../context/StoreContext';
 import type { InfoPageSlug } from '../utils/infoPages';
 import { getCatalogPath, isStoreReviewsEnabled } from '../utils/sitemap';
+import { BelvarawLogo } from './BelvarawLogo';
 import type { AppView } from './Navbar';
 
 interface FrontPageProps {
@@ -118,19 +119,32 @@ export function FrontPage({ onEnterStore, onNavigate, onOpenInfoPage }: FrontPag
         />
       </div>
 
-      {/* Minimal Top Bar — NO Admin button unless signed in as verified admin */}
-      <header className="relative z-10 w-full max-w-[1440px] mx-auto px-4 sm:px-10 h-20 flex items-center justify-between gap-3 sm:gap-6 animate-rfh-fade-in">
-        <div className="flex items-center gap-3 min-w-0">
-          <span className="font-display text-[11px] sm:text-sm md:text-base font-bold tracking-[0.14em] sm:tracking-[0.24em] uppercase text-white truncate">
-            BELVARAW RAW FASHION HUB
-          </span>
-          <span className="hidden md:inline-flex items-center gap-1.5 text-[10px] tracking-[0.18em] uppercase text-white/75 border-l border-white/25 pl-3 whitespace-nowrap shrink-0">
+      {/* Minimal Top Bar — Centered Belvaraw Logo + Wordmark */}
+      <header className="relative z-10 w-full max-w-[1440px] mx-auto px-4 sm:px-10 h-20 grid grid-cols-[1fr_auto_1fr] items-center gap-3 sm:gap-6 animate-rfh-fade-in">
+        <div className="justify-self-start flex items-center gap-3 min-w-0">
+          <span className="hidden md:inline-flex items-center gap-1.5 text-[10px] tracking-[0.18em] uppercase text-white/75 whitespace-nowrap shrink-0">
             <Globe className="w-3 h-3" aria-hidden="true" />
             Worldwide Express
           </span>
         </div>
 
-        <nav aria-label="Entry navigation" className="flex items-center gap-3.5 sm:gap-7 text-[11px] sm:text-xs tracking-[0.14em] sm:tracking-[0.16em] uppercase text-white/85 shrink-0">
+        <div className="justify-self-center flex items-center justify-center gap-2 sm:gap-2.5 min-w-0">
+          <BelvarawLogo size="sm" tone="light" />
+          <span
+            data-testid="frontpage-brand-title"
+            className="font-editorial text-[15px] sm:text-2xl uppercase text-white whitespace-nowrap leading-none"
+            style={{ fontFamily: 'var(--font-editorial)' }}
+          >
+            <span className="italic font-medium tracking-[0.06em] sm:tracking-[0.12em] pr-1 sm:pr-1.5">
+              RAW
+            </span>{' '}
+            <span className="font-semibold tracking-[0.08em] sm:tracking-[0.18em]">
+              FASHION HUB
+            </span>
+          </span>
+        </div>
+
+        <nav aria-label="Entry navigation" className="justify-self-end flex items-center gap-3.5 sm:gap-7 text-[11px] sm:text-xs tracking-[0.14em] sm:tracking-[0.16em] uppercase text-white/85 shrink-0">
           <button
             type="button"
             onClick={() => onNavigate('catalog', 'All')}

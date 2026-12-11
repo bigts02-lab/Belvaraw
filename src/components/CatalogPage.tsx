@@ -6,7 +6,6 @@ import { getCatalogCategoryHeading, matchesCatalogCategory } from '../utils/cata
 import type { InfoPageSlug } from '../utils/infoPages';
 import { getCatalogPath } from '../utils/sitemap';
 import type { AppView, CatalogAvailabilityFilter, CatalogSortOption } from './Navbar';
-import { PageConnectStrip } from './PageConnectStrip';
 import { ProductCard } from './ProductCard';
 
 interface CatalogPageProps {
@@ -41,7 +40,6 @@ export function CatalogPage({
   onQuickView,
   onOpenProduct,
   onNavigate,
-  onOpenInfoPage,
 }: CatalogPageProps) {
   const { products, storeSettings } = useStore();
   const [visibleCount, setVisibleCount] = useState(8);
@@ -264,11 +262,6 @@ export function CatalogPage({
         )}
       </div>
 
-      <PageConnectStrip
-        currentPageKey="catalog"
-        onNavigate={onNavigate}
-        onOpenInfoPage={onOpenInfoPage}
-      />
     </main>
   );
 }

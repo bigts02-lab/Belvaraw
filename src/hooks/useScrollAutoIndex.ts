@@ -1,6 +1,11 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type React from 'react';
-import { computeScrollAutoImageIndex } from '../utils/scrollGallery';
+import {
+  computeScrollAutoImageIndex,
+  DEFAULT_AUTO_IMAGE_INTERVAL_MS,
+  SCROLL_IMAGE_MIN_CHANGE_INTERVAL_MS,
+  shouldCommitImageAdvance,
+} from '../utils/scrollGallery';
 
 interface UseScrollAutoImageOptions {
   /** Ref to the section or container being scrolled through */
@@ -9,23 +14,31 @@ interface UseScrollAutoImageOptions {
   imageCount: number;
   /** Optional stagger (0..1) so neighboring tiles shift at staggered scroll positions */
   staggerOffset?: number;
-  /** Auto-advance interval while visible in viewport (ms). Defaults to 3600ms. */
+  /** Slow auto-advance interval while visible in viewport (ms). Defaults to 11000ms. */
   autoIntervalMs?: number;
+  /** Minimum cooldown between scroll-driven image changes (ms). Defaults to 2800ms. */
+  minChangeIntervalMs?: number;
 }
 
 /**
- * Tracks both vertical scroll traversal through the element AND gentle periodic
- * rotation while the element is visible in the viewport.
+ * Tracks gentle vertical scroll traversal through an element AND slow periodic
+ * rotation while visible in the viewport, throttled with a calm cooldown so
+ * scrolling through the page never causes rapid image changes.
  */
 export function useScrollAutoIndex({
   containerRef,
   imageCount,
   staggerOffset = 0,
-  autoIntervalMs = 3600,
+  autoIntervalMs = DEFAULT_AUTO_IMAGE_INTERVAL_MS,
+  minChangeIntervalMs = SCROLL_IMAGE_MIN_CHANGE_INTERVAL_MS,
 }: UseScrollAutoImageOptions): number {
   const [scrollTick, setScrollTick] = useState(0);
   const [autoTick, setAutoTick] = useState(0);
   const [isVisible, setIsVisible] = useState(false);
+
+  const scrollTickRef = useRef(0);
+  const lastChangeAtRef = useRef(0);
+  const initializedRef = useRef(false);
 
   // Track visibility so background offscreen timers never waste work
   useEffect(() => {
@@ -39,14 +52,14 @@ export function useScrollAutoIndex({
           setIsVisible(entry.isIntersecting);
         }
       },
-      { threshold: 0.08 }
+      { threshold: 0.12 }
     );
 
     observer.observe(el);
     return () => observer.disconnect();
   }, [containerRef]);
 
-  // Listen to passive scroll events via requestAnimationFrame for silky-smooth updates
+  // Listen to passive scroll events with cooldown so fast scrolling never flickers images
   useEffect(() => {
     if (imageCount <= 1) return;
     let rafId = 0;
@@ -64,6 +77,23 @@ export function useScrollAutoIndex({
         staggerOffset,
         autoTick: 0,
       });
+
+      if (!initializedRef.current) {
+        initializedRef.current = true;
+        scrollTickRef.current = nextIdx;
+        setScrollTick(nextIdx);
+        return;
+      }
+
+      if (nextIdx === scrollTickRef.current) return;
+
+      const now = Date.now();
+      if (!shouldCommitImageAdvance(lastChangeAtRef.current, now, minChangeIntervalMs)) {
+        return;
+      }
+
+      lastChangeAtRef.current = now;
+      scrollTickRef.current = nextIdx;
       setScrollTick(nextIdx);
     };
 
@@ -81,16 +111,22 @@ export function useScrollAutoIndex({
       window.removeEventListener('scroll', onScroll);
       window.removeEventListener('resize', onScroll);
     };
-  }, [containerRef, imageCount, staggerOffset]);
+  }, [containerRef, imageCount, staggerOffset, minChangeIntervalMs]);
 
-  // Gentle auto-cycle while section is visible in viewport
+  // Very calm auto-cycle while section is visible in viewport
   useEffect(() => {
     if (!isVisible || imageCount <= 1 || autoIntervalMs <= 0) return;
+    const effectiveInterval = Math.max(autoIntervalMs, 8500);
     const timer = window.setInterval(() => {
+      const now = Date.now();
+      if (!shouldCommitImageAdvance(lastChangeAtRef.current, now, Math.max(minChangeIntervalMs, 3500))) {
+        return;
+      }
+      lastChangeAtRef.current = now;
       setAutoTick((prev) => prev + 1);
-    }, autoIntervalMs);
+    }, effectiveInterval);
     return () => window.clearInterval(timer);
-  }, [isVisible, imageCount, autoIntervalMs]);
+  }, [isVisible, imageCount, autoIntervalMs, minChangeIntervalMs]);
 
   if (imageCount <= 1) return 0;
   return (scrollTick + autoTick) % imageCount;
