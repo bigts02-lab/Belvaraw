@@ -1,9 +1,10 @@
 import React, { useMemo, useRef, useState } from 'react';
-import { ArrowRight, ChevronLeft, ChevronRight, Star } from 'lucide-react';
+import { ArrowRight, ChevronLeft, ChevronRight, Sparkles, Star } from 'lucide-react';
 import { STOREFRONT_DESIGN_IMAGES } from '../data/catalog';
 import { useStore } from '../context/StoreContext';
 import { useScrollAutoIndex } from '../hooks/useScrollAutoIndex';
 import type { Product } from '../types';
+import { normalizeStoreAiConfig } from '../utils/geminiStoreLogic';
 import type { InfoPageSlug } from '../utils/infoPages';
 import { normalizeHeroVideoConfig, resolveHeroVideoSource } from '../utils/heroMedia';
 import { computeReviewStats } from '../utils/reviewsLogic';
@@ -19,6 +20,7 @@ interface StorefrontHomeProps {
   onOpenProduct: (product: Product, preferredColor?: string) => void;
   onNavigate: (view: AppView, category?: string) => void;
   onOpenInfoPage: (page: InfoPageSlug, trackingCode?: string) => void;
+  onOpenStylist?: () => void;
   onComboAdded: () => void;
 }
 
@@ -194,6 +196,7 @@ export function StorefrontHome({
   onQuickView,
   onOpenProduct,
   onNavigate,
+  onOpenStylist,
   onComboAdded,
 }: StorefrontHomeProps) {
   const { products, reviews, storeSettings } = useStore();
@@ -904,6 +907,44 @@ export function StorefrontHome({
                 />
               </div>
             ))}
+          </div>
+        </section>
+      )}
+
+      {/* 8B. BELVARAW AI STYLE ADVISOR CALLOUT (Visible when enabled in Admin Store Settings) */}
+      {normalizeStoreAiConfig(storeSettings.contact.aiAssistant).enabled && onOpenStylist && (
+        <section
+          aria-labelledby="ai-stylist-callout-heading"
+          data-testid="home-ai-stylist-callout"
+          className="border-t border-[#EFEFEF] bg-[#FAFAFA]"
+        >
+          <div className="max-w-[1440px] mx-auto px-4 sm:px-8 py-12 sm:py-16 flex flex-col md:flex-row md:items-center justify-between gap-6">
+            <div className="space-y-2 max-w-xl">
+              <p className="text-[10px] font-semibold tracking-[0.24em] uppercase text-[#737373] inline-flex items-center gap-1.5">
+                <Sparkles className="w-3.5 h-3.5 text-[#111111]" aria-hidden="true" />
+                <span>BELVARAW AI CONCIERGE</span>
+              </p>
+              <h2
+                id="ai-stylist-callout-heading"
+                className="font-display text-xl sm:text-2xl font-semibold tracking-[-0.015em] text-[#111111]"
+              >
+                Personal Styling &amp; Outfit Curation
+              </h2>
+              <p className="text-xs sm:text-sm text-[#525252] leading-relaxed">
+                Ask our Belvaraw Style Advisor for full outfit pairings, sizing advice, or gift recommendations drawn directly from our live catalog.
+              </p>
+            </div>
+
+            <button
+              type="button"
+              onClick={onOpenStylist}
+              data-testid="home-open-stylist-btn"
+              className="inline-flex items-center justify-center gap-2.5 h-11 px-7 bg-[#111111] text-white text-xs font-medium tracking-[0.18em] uppercase hover:bg-[#2A2A2A] transition-colors whitespace-nowrap shrink-0 self-start md:self-auto cursor-pointer"
+            >
+              <Sparkles className="w-3.5 h-3.5 text-[#F5D06B]" aria-hidden="true" />
+              <span>Ask Style Advisor</span>
+              <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
+            </button>
           </div>
         </section>
       )}

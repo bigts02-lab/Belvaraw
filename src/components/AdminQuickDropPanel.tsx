@@ -13,6 +13,7 @@ import {
   ImagePlus,
   Layers,
   ListChecks,
+  Loader2,
   Package,
   Plus,
   RotateCcw,
@@ -22,6 +23,7 @@ import {
   Upload,
 } from 'lucide-react';
 import { useStore } from '../context/StoreContext';
+import { auth } from '../firebase';
 import type { Product, ProductCategory, SizeKey, StoreCurrency } from '../types';
 import {
   ALL_SIZES,
@@ -161,6 +163,8 @@ export function AdminQuickDropPanel({
   const [publishing, setPublishing] = useState(false);
   const [publishProgressText, setPublishProgressText] = useState('');
   const [publishError, setPublishError] = useState('');
+  const [aiPolishing, setAiPolishing] = useState(false);
+  const [aiNotice, setAiNotice] = useState<{ tone: 'success' | 'error'; text: string } | null>(null);
   const [lastPublishedBatch, setLastPublishedBatch] = useState<Product[]>([]);
   const [sessionPublished, setSessionPublished] = useState<Product[]>([]);
 
@@ -234,6 +238,85 @@ export function AdminQuickDropPanel({
     },
     [updateActiveDraft]
   );
+
+  const handleEnhanceWithAi = async () => {
+    if (aiPolishing) return;
+    setAiNotice(null);
+
+    if (!activeDraft.rawText.trim() && !activeEval.name.trim() && !activeEval.description.trim()) {
+      setAiNotice({
+        tone: 'error',
+        text: 'Paste product notes or enter a product title first so Gemini can polish your copy.',
+      });
+      return;
+    }
+
+    setAiPolishing(true);
+    try {
+      const token = await auth.currentUser?.getIdToken().catch(() => null);
+      if (!token) {
+        setAiNotice({
+          tone: 'error',
+          text: 'Sign in with your verified Admin account to use AI product copywriting.',
+        });
+        return;
+      }
+
+      const res = await fetch('/api/ai/product-copy', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          rawText: activeDraft.rawText,
+          name: activeEval.name,
+          category: activeEval.category,
+          description: activeEval.description,
+          allowedCategories: categoryChoices,
+        }),
+      });
+      const data = (await res.json().catch(() => ({}))) as {
+        ok?: boolean;
+        name?: string;
+        category?: string;
+        description?: string;
+        highlights?: string[];
+        error?: string;
+      };
+
+      if (!res.ok || !data.ok) {
+        setAiNotice({
+          tone: 'error',
+          text: data.error || 'Could not enhance copy with Gemini right now.',
+        });
+        return;
+      }
+
+      const highlightsBlock =
+        Array.isArray(data.highlights) && data.highlights.length > 0
+          ? `\n\nHighlights: ${data.highlights.join(' · ')}`
+          : '';
+      const nextDescription = `${(data.description || activeEval.description || '').trim()}${highlightsBlock}`.trim();
+
+      updateActiveOverrides({
+        name: data.name || activeEval.name,
+        category: (data.category || activeEval.category) as ProductCategory,
+        description: nextDescription,
+      });
+      setAiNotice({
+        tone: 'success',
+        text: 'Polished title, category, and editorial description using Store AI.',
+      });
+    } catch {
+      setAiNotice({
+        tone: 'error',
+        text: 'Network error contacting Store AI. Please try again.',
+      });
+    } finally {
+      setAiPolishing(false);
+    }
+  };
 
   const handleRawTextChange = (nextText: string) => {
     updateActiveDraft((d) => ({
@@ -1069,7 +1152,21 @@ export function AdminQuickDropPanel({
                   </h3>
                 </div>
 
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    data-testid="quick-drop-ai-enhance-btn"
+                    disabled={aiPolishing}
+                    onClick={() => void handleEnhanceWithAi()}
+                    className="inline-flex items-center gap-1.5 h-8 px-3 bg-[#0A0A0A] text-white text-xs font-medium hover:bg-[#262626] transition-colors cursor-pointer disabled:opacity-55"
+                  >
+                    {aiPolishing ? (
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
+                    ) : (
+                      <Sparkles className="w-3.5 h-3.5 text-[#F5D06B]" aria-hidden="true" />
+                    )}
+                    <span>{aiPolishing ? 'Polishing...' : 'Enhance with AI'}</span>
+                  </button>
                   <button
                     type="button"
                     data-testid="quick-drop-load-sample"
@@ -1089,6 +1186,24 @@ export function AdminQuickDropPanel({
                   </button>
                 </div>
               </div>
+
+              {aiNotice && (
+                <div
+                  role={aiNotice.tone === 'error' ? 'alert' : 'status'}
+                  className={`p-3 border text-xs flex items-start gap-2 ${
+                    aiNotice.tone === 'error'
+                      ? 'bg-red-50 border-red-200 text-red-800'
+                      : 'bg-emerald-50 border-emerald-200 text-emerald-900'
+                  }`}
+                >
+                  {aiNotice.tone === 'error' ? (
+                    <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
+                  ) : (
+                    <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
+                  )}
+                  <span>{aiNotice.text}</span>
+                </div>
+              )}
 
               <div
                 onDragOver={(e) => {

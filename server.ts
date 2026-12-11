@@ -1,11 +1,22 @@
 import 'dotenv/config';
 import crypto from 'crypto';
+import { GoogleGenAI, ThinkingLevel, Type } from '@google/genai';
 import express from 'express';
 import fs from 'fs';
 import nodemailer from 'nodemailer';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { createServer as createViteServer } from 'vite';
+import {
+  GEMINI_FALLBACK_MODEL,
+  GEMINI_STORE_MODEL,
+  getToneSystemDirective,
+  normalizeStoreAiConfig,
+  parseProductCopyStructuredResponse,
+  parseStylistStructuredResponse,
+  sanitizeIncomingCatalogItems,
+  sanitizeStylistHistory,
+} from './src/utils/geminiStoreLogic.ts';
 import {
   buildCandidatesFromImageTree,
   isValidGitHubFilePath,
@@ -4018,6 +4029,371 @@ async function startServer() {
       }
     }
   );
+
+  // ==================== GEMINI STORE AI ROUTES (Server-Side Only) ====================
+  const aiStylistRateWindow = new Map<string, { count: number; resetAt: number }>();
+
+  function getServerGeminiClient(): GoogleGenAI | null {
+    const key = process.env.GEMINI_API_KEY?.trim();
+    if (!key) return null;
+    return new GoogleGenAI({
+      apiKey: key,
+      httpOptions: {
+        headers: {
+          'User-Agent': 'aistudio-build',
+        },
+      },
+    });
+  }
+
+  function isTransientGeminiError(err: unknown): boolean {
+    const upper = (err instanceof Error ? err.message : String(err || '')).toUpperCase();
+    return (
+      upper.includes('503') ||
+      upper.includes('UNAVAILABLE') ||
+      upper.includes('HIGH DEMAND') ||
+      upper.includes('TIMEOUT')
+    );
+  }
+
+  async function generateStoreGeminiContent(
+    ai: GoogleGenAI,
+    params: {
+      contents: string;
+      systemInstruction?: string;
+      responseMimeType?: string;
+      responseSchema?: Record<string, unknown>;
+    }
+  ): Promise<{ text: string; modelUsed: string }> {
+    const baseConfig: Record<string, unknown> = {};
+    if (params.systemInstruction) baseConfig.systemInstruction = params.systemInstruction;
+    if (params.responseMimeType) baseConfig.responseMimeType = params.responseMimeType;
+    if (params.responseSchema) baseConfig.responseSchema = params.responseSchema;
+
+    // Primary attempt on gemini-4-hydrogen with an 8s timeout guard so shoppers never wait on 503 stalls
+    try {
+      const primaryPromise = ai.models.generateContent({
+        model: GEMINI_STORE_MODEL,
+        contents: params.contents,
+        config: {
+          ...baseConfig,
+          thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+        },
+      });
+      const res = await Promise.race([
+        primaryPromise,
+        new Promise<never>((_, reject) =>
+          setTimeout(() => reject(new Error('GEMINI_PRIMARY_TIMEOUT')), 8000)
+        ),
+      ]);
+      return { text: res.text || '', modelUsed: GEMINI_STORE_MODEL };
+    } catch (err) {
+      if (!isTransientGeminiError(err)) throw err;
+    }
+
+    // Immediate failover to gemini-3.5-flash-lite (with 1 brief retry on transient 503)
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try {
+        const fallbackRes = await ai.models.generateContent({
+          model: GEMINI_FALLBACK_MODEL,
+          contents: params.contents,
+          config: baseConfig,
+        });
+        return { text: fallbackRes.text || '', modelUsed: GEMINI_FALLBACK_MODEL };
+      } catch (err) {
+        if (!isTransientGeminiError(err) || attempt === 1) throw err;
+        await new Promise((resolve) => setTimeout(resolve, 700));
+      }
+    }
+    throw new Error('GEMINI_UNAVAILABLE');
+  }
+
+  function classifyGeminiUpstreamError(err: unknown): { status: number; message: string } {
+    const rawMsg = err instanceof Error ? err.message : String(err || 'Unknown AI error');
+    const upper = rawMsg.toUpperCase();
+    if (upper.includes('API_KEY_INVALID') || upper.includes('PERMISSION_DENIED') || upper.includes('403')) {
+      return {
+        status: 502,
+        message:
+          'Gemini rejected the configured API key. Please check GEMINI_API_KEY in Settings → Secrets.',
+      };
+    }
+    if (upper.includes('RESOURCE_EXHAUSTED') || upper.includes('429')) {
+      return {
+        status: 429,
+        message:
+          'Gemini rate limit reached right now. Please wait a moment and try again, or check your API quota in Settings → Secrets.',
+      };
+    }
+    if (upper.includes('503') || upper.includes('UNAVAILABLE')) {
+      return {
+        status: 503,
+        message: 'Gemini is experiencing temporary high demand. Please retry in a few seconds.',
+      };
+    }
+    return {
+      status: 502,
+      message: 'Store AI could not complete that request right now. Please try again shortly.',
+    };
+  }
+
+  app.get('/api/ai/status', (_req, res) => {
+    const connected = Boolean(process.env.GEMINI_API_KEY?.trim());
+    return res.json({
+      ok: true,
+      connected,
+      model: GEMINI_STORE_MODEL,
+    });
+  });
+
+  app.post('/api/ai/stylist', async (req, res) => {
+    // Lightweight IP rate limit (25 requests per 60s)
+    const ip = String(req.ip || req.socket.remoteAddress || 'unknown');
+    const now = Date.now();
+    const bucket = aiStylistRateWindow.get(ip);
+    if (!bucket || now > bucket.resetAt) {
+      aiStylistRateWindow.set(ip, { count: 1, resetAt: now + 60_000 });
+    } else if (bucket.count >= 25) {
+      return res.status(429).json({
+        ok: false,
+        error: 'Too many Style Advisor messages in a short window. Please wait a minute and try again.',
+      });
+    } else {
+      bucket.count += 1;
+    }
+
+    const ai = getServerGeminiClient();
+    if (!ai) {
+      return res.status(503).json({
+        ok: false,
+        error:
+          'Store AI is not active yet because GEMINI_API_KEY is not configured in the server environment Secrets.',
+      });
+    }
+
+    const body = (req.body && typeof req.body === 'object' ? req.body : {}) as Record<
+      string,
+      unknown
+    >;
+    const message = typeof body.message === 'string' ? body.message.trim().slice(0, 600) : '';
+    if (!message) {
+      return res.status(400).json({ ok: false, error: 'Please enter a styling question.' });
+    }
+
+    const catalog = sanitizeIncomingCatalogItems(body.catalog, 40);
+    const validProductIds = new Set(catalog.map((c) => c.id));
+    const history = sanitizeStylistHistory(body.history, 8);
+    const aiCfg = normalizeStoreAiConfig({
+      tone: typeof body.tone === 'string' ? (body.tone as 'editorial' | 'warm' | 'concise') : 'editorial',
+    });
+    const focusedProductName =
+      typeof body.focusedProductName === 'string'
+        ? body.focusedProductName.trim().slice(0, 120)
+        : '';
+    const storeCity =
+      typeof body.storeCity === 'string' ? body.storeCity.trim().slice(0, 80) : 'Lagos, Nigeria';
+
+    const catalogSummary =
+      catalog.length > 0
+        ? catalog
+            .map(
+              (item) =>
+                `- ID: ${item.id} | Name: ${item.name} | Category: ${item.category} | Price: ${item.priceFormatted} | InStock: ${item.inStock ? 'Yes' : 'Sold Out'} | Colors: ${item.colors.join(', ') || 'Standard'} | Sizes: ${item.sizes.join(', ') || 'Standard'} | Note: ${item.description}`
+            )
+            .join('\n')
+        : '(Catalog currently has no published items.)';
+
+    const historyTranscript =
+      history.length > 0
+        ? history
+            .map((m) => `${m.role === 'user' ? 'Client' : 'Belvaraw Stylist'}: ${m.text}`)
+            .join('\n')
+        : '';
+
+    const systemInstruction = [
+      'You are the Belvaraw Raw Fashion Hub Style Advisor & Personal Shopper.',
+      getToneSystemDirective(aiCfg.tone),
+      `Store home studio: ${storeCity}. Worldwide express delivery and 14-day returns are available.`,
+      'Recommend ONLY products from the LIVE STORE CATALOG provided below, using their exact IDs in recommendedProductIds. Never invent products or prices.',
+      'Keep replies concise (2 to 4 sentences max) and practical. Provide 2 to 3 short, clickable follow-up prompts.',
+    ].join(' ');
+
+    const promptParts = [
+      `LIVE STORE CATALOG:\n${catalogSummary}`,
+      focusedProductName ? `CLIENT IS CURRENTLY VIEWING: ${focusedProductName}` : '',
+      historyTranscript ? `RECENT CONVERSATION:\n${historyTranscript}` : '',
+      `NEW CLIENT MESSAGE:\n${message}`,
+    ].filter(Boolean);
+
+    try {
+      const { text, modelUsed } = await generateStoreGeminiContent(ai, {
+        contents: promptParts.join('\n\n'),
+        systemInstruction,
+        responseMimeType: 'application/json',
+        responseSchema: {
+          type: Type.OBJECT,
+          properties: {
+            reply: {
+              type: Type.STRING,
+              description: 'Concise, tailored styling reply to the shopper (2-4 sentences).',
+            },
+            recommendedProductIds: {
+              type: Type.ARRAY,
+              items: { type: Type.STRING },
+              description: 'Up to 3 exact product IDs from the provided LIVE STORE CATALOG.',
+            },
+            followUpPrompts: {
+              type: Type.ARRAY,
+              items: { type: Type.STRING },
+              description: '2 to 3 short follow-up questions the shopper can click next.',
+            },
+          },
+          required: ['reply', 'recommendedProductIds', 'followUpPrompts'],
+        },
+      });
+
+      const parsed = parseStylistStructuredResponse(text, validProductIds);
+      return res.json({
+        ok: true,
+        model: modelUsed,
+        reply: parsed.reply,
+        recommendedProductIds: parsed.recommendedProductIds,
+        followUpPrompts: parsed.followUpPrompts,
+      });
+    } catch (err) {
+      console.error('[ai/stylist] Gemini error:', err instanceof Error ? err.message : err);
+      const mapped = classifyGeminiUpstreamError(err);
+      return res.status(mapped.status).json({ ok: false, error: mapped.message });
+    }
+  });
+
+  app.post('/api/ai/product-copy', async (req, res) => {
+    const adminCheck = await verifyAdminBearerToken(req.headers.authorization);
+    if (!adminCheck.ok) {
+      return res.status(adminCheck.status).json({ ok: false, error: adminCheck.error });
+    }
+
+    const ai = getServerGeminiClient();
+    if (!ai) {
+      return res.status(503).json({
+        ok: false,
+        error:
+          'GEMINI_API_KEY is not configured in server environment Secrets yet. Add it in Settings → Secrets to activate AI copywriting.',
+      });
+    }
+
+    const body = (req.body && typeof req.body === 'object' ? req.body : {}) as Record<
+      string,
+      unknown
+    >;
+    const rawText = typeof body.rawText === 'string' ? body.rawText.trim().slice(0, 2000) : '';
+    const currentName = typeof body.name === 'string' ? body.name.trim().slice(0, 120) : '';
+    const currentCategory =
+      typeof body.category === 'string' ? body.category.trim().slice(0, 48) : 'Outerwear';
+    const currentDescription =
+      typeof body.description === 'string' ? body.description.trim().slice(0, 1000) : '';
+    const allowedCategories = Array.isArray(body.allowedCategories)
+      ? body.allowedCategories
+          .filter((c): c is string => typeof c === 'string')
+          .map((c) => c.trim().slice(0, 48))
+          .filter(Boolean)
+          .slice(0, 24)
+      : ['Outerwear', 'Tops', 'Bottoms', 'Tracksuits', 'Men', 'Women', 'Bags', 'Shoes', 'Accessories'];
+
+    if (!rawText && !currentName && !currentDescription) {
+      return res.status(400).json({
+        ok: false,
+        error: 'Paste rough product notes or enter a product title first before enhancing with AI.',
+      });
+    }
+
+    try {
+      const { text, modelUsed } = await generateStoreGeminiContent(ai, {
+        contents: [
+          `Allowed store categories: ${allowedCategories.join(', ')}`,
+          rawText ? `Raw supplier / quick drop notes:\n${rawText}` : '',
+          currentName ? `Current title: ${currentName}` : '',
+          currentCategory ? `Current category: ${currentCategory}` : '',
+          currentDescription ? `Current description: ${currentDescription}` : '',
+          'Return a refined luxury fashion product title (uppercase editorial style), best matching category from the allowed list, a crisp 2-3 sentence product description emphasizing silhouette, fabric, and finish, and 3 short highlights.',
+        ]
+          .filter(Boolean)
+          .join('\n\n'),
+        systemInstruction:
+          'You are the senior fashion copywriter for Belvaraw Raw Fashion Hub. Write clean, modern luxury e-commerce copy with no clichés, no emojis, and no markdown formatting.',
+        responseMimeType: 'application/json',
+        responseSchema: {
+          type: Type.OBJECT,
+          properties: {
+            name: { type: Type.STRING, description: 'Refined uppercase fashion product title.' },
+            category: {
+              type: Type.STRING,
+              description: 'Best matching category from the allowed categories list.',
+            },
+            description: {
+              type: Type.STRING,
+              description: 'Polished 2-3 sentence luxury fashion product description.',
+            },
+            highlights: {
+              type: Type.ARRAY,
+              items: { type: Type.STRING },
+              description: '3 concise fabric/construction highlights.',
+            },
+          },
+          required: ['name', 'category', 'description', 'highlights'],
+        },
+      });
+
+      const parsed = parseProductCopyStructuredResponse(
+        text,
+        currentName || 'BELVARAW ARCHIVE PIECE',
+        currentCategory
+      );
+      return res.json({
+        ok: true,
+        model: modelUsed,
+        ...parsed,
+      });
+    } catch (err) {
+      console.error('[ai/product-copy] Gemini error:', err instanceof Error ? err.message : err);
+      const mapped = classifyGeminiUpstreamError(err);
+      return res.status(mapped.status).json({ ok: false, error: mapped.message });
+    }
+  });
+
+  app.post('/api/ai/test', async (req, res) => {
+    const adminCheck = await verifyAdminBearerToken(req.headers.authorization);
+    if (!adminCheck.ok) {
+      return res.status(adminCheck.status).json({ ok: false, error: adminCheck.error });
+    }
+
+    const ai = getServerGeminiClient();
+    if (!ai) {
+      return res.status(503).json({
+        ok: false,
+        error:
+          'GEMINI_API_KEY is not set in the server environment Secrets yet. Add GEMINI_API_KEY in Settings → Secrets and retry.',
+      });
+    }
+
+    try {
+      const started = Date.now();
+      const { text, modelUsed } = await generateStoreGeminiContent(ai, {
+        contents:
+          'Write one crisp, 12-word luxury fashion greeting confirming Belvaraw Raw Fashion Hub Store AI is live.',
+      });
+      return res.json({
+        ok: true,
+        model: modelUsed,
+        latencyMs: Date.now() - started,
+        sampleReply: text.trim().slice(0, 240),
+      });
+    } catch (err) {
+      console.error('[ai/test] Gemini error:', err instanceof Error ? err.message : err);
+      const mapped = classifyGeminiUpstreamError(err);
+      return res.status(mapped.status).json({ ok: false, error: mapped.message });
+    }
+  });
 
   // Serve public/assets directly so runtime-uploaded hero videos load immediately in dev & prod
   app.use('/assets', express.static(path.resolve(__dirname, 'public', 'assets')));

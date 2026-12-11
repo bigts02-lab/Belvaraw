@@ -6,12 +6,14 @@ import {
   Globe,
   KeyRound,
   Link2,
+  Loader2,
   Mail,
   MapPin,
   Phone,
   RotateCcw,
   Save,
   ShieldCheck,
+  Sparkles,
   Tag,
   Upload,
   User as UserIcon,
@@ -23,10 +25,12 @@ import type {
   AuthMethodKey,
   SocialLinkEntry,
   SocialPlatformId,
+  StoreAiTone,
   StoreCurrency,
 } from '../types';
 import { countEnabledAuthMethods, normalizeAuthMethodsConfig } from '../utils/authHelpers';
 import { normalizeStoreDiscountConfig } from '../utils/floatingBag';
+import { normalizeStoreAiConfig } from '../utils/geminiStoreLogic';
 import {
   DEFAULT_HERO_VIDEO_CONFIG,
   normalizeHeroVideoConfig,
@@ -54,13 +58,33 @@ const CURRENCY_OPTIONS: Array<{
   { code: 'GBP', title: 'British Pound', symbol: '£', region: 'UK & Europe Pricing' },
 ];
 
-export function AdminStoreSettingsPanel() {
+export type AdminStoreSettingsSection =
+  | 'currency'
+  | 'hero'
+  | 'discount'
+  | 'ai'
+  | 'contact'
+  | 'auth';
+
+interface AdminStoreSettingsPanelProps {
+  initialSection?: AdminStoreSettingsSection;
+  standaloneAiView?: boolean;
+  onOpenQuickDrop?: () => void;
+}
+
+export function AdminStoreSettingsPanel({
+  initialSection = 'currency',
+  standaloneAiView = false,
+  onOpenQuickDrop,
+}: AdminStoreSettingsPanelProps = {}) {
   const { storeSettings, updateStoreSettings, updateAuthMethodEnabled } = useStore();
-  const [activeSection, setActiveSection] = useState<'currency' | 'hero' | 'discount' | 'contact' | 'auth'>(
-    'currency'
-  );
+  const [activeSection, setActiveSection] = useState<AdminStoreSettingsSection>(initialSection);
   const [authToggleError, setAuthToggleError] = useState<string | null>(null);
   const [updatingMethod, setUpdatingMethod] = useState<AuthMethodKey | null>(null);
+
+  useEffect(() => {
+    setActiveSection(initialSection);
+  }, [initialSection]);
 
   const authMethods = normalizeAuthMethodsConfig(storeSettings.authMethods);
   const enabledAuthCount = countEnabledAuthMethods(authMethods);
@@ -103,6 +127,24 @@ export function AdminStoreSettingsPanel() {
   const [discountSavedNotice, setDiscountSavedNotice] = useState<string | null>(null);
   const [discountError, setDiscountError] = useState<string | null>(null);
 
+  const initialAi = normalizeStoreAiConfig(storeSettings.contact.aiAssistant);
+  const [aiEnabled, setAiEnabled] = useState(initialAi.enabled);
+  const [aiTone, setAiTone] = useState<StoreAiTone>(initialAi.tone);
+  const [aiGreeting, setAiGreeting] = useState(initialAi.greeting);
+  const [aiSaving, setAiSaving] = useState(false);
+  const [aiSavedNotice, setAiSavedNotice] = useState<string | null>(null);
+  const [aiServerStatus, setAiServerStatus] = useState<{
+    loading: boolean;
+    connected: boolean;
+    model: string;
+  }>({ loading: true, connected: false, model: 'gemini-4-hydrogen' });
+  const [aiTesting, setAiTesting] = useState(false);
+  const [aiTestResult, setAiTestResult] = useState<{
+    ok: boolean;
+    message: string;
+    latencyMs?: number;
+  } | null>(null);
+
   const [contactSavedNotice, setContactSavedNotice] = useState<string | null>(null);
 
   const autoDetectedWebsiteUrl = resolveLiveWebsiteUrl();
@@ -121,6 +163,10 @@ export function AdminStoreSettingsPanel() {
     setDiscountCode(syncedDiscount.code);
     setDiscountPercentOff(String(syncedDiscount.percentOff));
     setDiscountLabel(syncedDiscount.label || 'VIP Surprise Reward');
+    const syncedAi = normalizeStoreAiConfig(storeSettings.contact.aiAssistant);
+    setAiEnabled(syncedAi.enabled);
+    setAiTone(syncedAi.tone);
+    setAiGreeting(syncedAi.greeting);
     setEmail(storeSettings.contact.email);
     setWebsiteUrl(storeSettings.contact.websiteUrl ?? '');
     setPhone(storeSettings.contact.phone);
@@ -134,6 +180,27 @@ export function AdminStoreSettingsPanel() {
     setTiktokHandle(storeSettings.contact.tiktokHandle);
     setSocialLinks(normalizeSocialLinks(storeSettings.contact.socialLinks));
   }, [storeSettings]);
+
+  useEffect(() => {
+    let active = true;
+    fetch('/api/ai/status')
+      .then((res) => res.json())
+      .then((data: { connected?: boolean; model?: string }) => {
+        if (!active) return;
+        setAiServerStatus({
+          loading: false,
+          connected: Boolean(data.connected),
+          model: data.model || 'gemini-4-hydrogen',
+        });
+      })
+      .catch(() => {
+        if (!active) return;
+        setAiServerStatus({ loading: false, connected: false, model: 'gemini-4-hydrogen' });
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const parsedRates = {
     USD: 1,
@@ -215,6 +282,84 @@ export function AdminStoreSettingsPanel() {
       );
     } finally {
       setDiscountSaving(false);
+    }
+  };
+
+  const handleSaveStoreAi = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setAiSavedNotice(null);
+    setAiSaving(true);
+    try {
+      const normalized = normalizeStoreAiConfig({
+        enabled: aiEnabled,
+        tone: aiTone,
+        greeting: aiGreeting,
+        updatedAt: new Date().toISOString(),
+      });
+      await updateStoreSettings({
+        contact: {
+          aiAssistant: normalized,
+        },
+      });
+      setAiEnabled(normalized.enabled);
+      setAiTone(normalized.tone);
+      setAiGreeting(normalized.greeting);
+      setAiSavedNotice(
+        normalized.enabled
+          ? 'Store AI settings saved live. Shoppers can now chat with the Belvaraw Style Advisor.'
+          : 'Storefront AI Style Advisor paused. Admin Quick Drop AI copywriting remains available.'
+      );
+    } finally {
+      setAiSaving(false);
+    }
+  };
+
+  const handleRunLiveAiTest = async () => {
+    setAiTesting(true);
+    setAiTestResult(null);
+    try {
+      const token = await auth.currentUser?.getIdToken().catch(() => null);
+      if (!token) {
+        setAiTestResult({
+          ok: false,
+          message: 'Sign in with your verified Admin account to test the live Store AI endpoint.',
+        });
+        return;
+      }
+      const res = await fetch('/api/ai/test', {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${token}`,
+        },
+      });
+      const data = (await res.json().catch(() => ({}))) as {
+        ok?: boolean;
+        sampleReply?: string;
+        latencyMs?: number;
+        error?: string;
+      };
+      if (!res.ok || !data.ok) {
+        setAiTestResult({
+          ok: false,
+          message:
+            data.error ||
+            'Gemini did not respond. Verify GEMINI_API_KEY in your project Secrets.',
+        });
+        return;
+      }
+      setAiServerStatus((prev) => ({ ...prev, loading: false, connected: true }));
+      setAiTestResult({
+        ok: true,
+        message: data.sampleReply || 'Belvaraw Store AI responded cleanly.',
+        latencyMs: data.latencyMs,
+      });
+    } catch {
+      setAiTestResult({
+        ok: false,
+        message: 'Network error reaching the Store AI backend.',
+      });
+    } finally {
+      setAiTesting(false);
     }
   };
 
@@ -419,8 +564,9 @@ export function AdminStoreSettingsPanel() {
   return (
     <div className="space-y-6">
       {/* Settings Section Selector */}
-      <div className="bg-white border border-[#E2E8F0] p-3 flex flex-wrap items-center justify-between gap-3">
-        <div role="tablist" aria-label="Store settings sections" className="flex flex-wrap items-center gap-1.5">
+      {!standaloneAiView && (
+        <div className="bg-white border border-[#E2E8F0] p-3 flex flex-wrap items-center justify-between gap-3">
+          <div role="tablist" aria-label="Store settings sections" className="flex flex-wrap items-center gap-1.5">
           <button
             type="button"
             role="tab"
@@ -471,6 +617,23 @@ export function AdminStoreSettingsPanel() {
           <button
             type="button"
             role="tab"
+            data-testid="admin-settings-tab-ai"
+            aria-selected={activeSection === 'ai'}
+            onClick={() => {
+              setActiveSection('ai');
+              setAiSavedNotice(null);
+            }}
+            className={`px-4 py-2 text-sm font-medium transition-colors cursor-pointer ${
+              activeSection === 'ai'
+                ? 'bg-[#0A0A0A] text-white'
+                : 'text-[#334155] hover:bg-[#F1F5F9] hover:text-[#0A0A0A]'
+            }`}
+          >
+            Store AI ({aiEnabled ? 'On' : 'Off'})
+          </button>
+          <button
+            type="button"
+            role="tab"
             data-testid="admin-settings-tab-contact"
             aria-selected={activeSection === 'contact'}
             onClick={() => setActiveSection('contact')}
@@ -500,10 +663,230 @@ export function AdminStoreSettingsPanel() {
             Sign-In &amp; Sign-Up Methods ({enabledAuthCount}/3)
           </button>
         </div>
-        <span className="text-xs text-[#64748B] px-1">
-          Changes sync live across storefront &amp; daily branded emails
-        </span>
-      </div>
+          <span className="text-xs text-[#64748B] px-1">
+            Changes sync live across storefront &amp; daily branded emails
+          </span>
+        </div>
+      )}
+
+      {/* 1D. Store AI & Gemini Features Panel */}
+      {activeSection === 'ai' && (
+        <section
+          data-testid="admin-store-ai-panel"
+          className="bg-white border border-[#E2E8F0] p-6 space-y-6"
+        >
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-[#E2E8F0]">
+            <div>
+              <h2 className="font-display text-base font-semibold text-[#0A0A0A] flex items-center gap-2">
+                <Sparkles className="w-4 h-4 text-[#111111]" aria-hidden="true" />
+                <span>Belvaraw Store AI</span>
+              </h2>
+              <p className="text-sm text-[#475569] mt-1">
+                Powers the shopper Style Advisor drawer and Admin Quick Drop copywriting automatically using your server-side Gemini integration.
+              </p>
+            </div>
+            <span
+              data-testid="admin-ai-connection-badge"
+              className={`text-xs font-mono font-semibold px-3 py-1.5 border self-start sm:self-auto ${
+                aiServerStatus.loading
+                  ? 'bg-[#F8FAFC] text-[#475569] border-[#CBD5E1]'
+                  : aiServerStatus.connected
+                  ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                  : 'bg-amber-50 text-amber-900 border-amber-200'
+              }`}
+            >
+              {aiServerStatus.loading
+                ? 'Checking...'
+                : aiServerStatus.connected
+                ? 'Gemini Connected'
+                : 'Not Connected'}
+            </span>
+          </div>
+
+          <div className="p-4 bg-[#F8FAFC] border border-[#E2E8F0] flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div className="space-y-1">
+              <p className="text-xs font-semibold uppercase tracking-[0.14em] text-[#0A0A0A]">
+                Live Connection Check
+              </p>
+              <p className="text-xs text-[#475569] leading-relaxed">
+                Verify that your server-side Gemini integration responds live for shoppers and product copywriting.
+              </p>
+            </div>
+            <button
+              type="button"
+              data-testid="admin-ai-test-btn"
+              disabled={aiTesting}
+              onClick={() => void handleRunLiveAiTest()}
+              className="h-10 px-4 bg-[#0A0A0A] text-white text-xs font-semibold uppercase tracking-[0.14em] hover:bg-[#262626] inline-flex items-center justify-center gap-2 shrink-0 cursor-pointer disabled:opacity-55"
+            >
+              {aiTesting ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
+              ) : (
+                <Sparkles className="w-3.5 h-3.5 text-[#F5D06B]" aria-hidden="true" />
+              )}
+              <span>{aiTesting ? 'Testing...' : 'Run Live AI Test'}</span>
+            </button>
+          </div>
+
+          {aiTestResult && (
+            <div
+              role={aiTestResult.ok ? 'status' : 'alert'}
+              data-testid="admin-ai-test-result"
+              className={`p-3.5 border text-sm flex items-start gap-2.5 ${
+                aiTestResult.ok
+                  ? 'border-emerald-200 bg-emerald-50 text-emerald-900'
+                  : 'border-red-200 bg-red-50 text-red-800'
+              }`}
+            >
+              {aiTestResult.ok ? (
+                <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
+              ) : (
+                <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
+              )}
+              <div className="space-y-0.5">
+                <p className="font-medium">{aiTestResult.message}</p>
+                {typeof aiTestResult.latencyMs === 'number' && (
+                  <p className="text-xs opacity-80 font-mono">
+                    Verified live in {aiTestResult.latencyMs}ms
+                  </p>
+                )}
+              </div>
+            </div>
+          )}
+
+          {aiSavedNotice && (
+            <div
+              role="status"
+              className="p-3.5 border border-emerald-200 bg-emerald-50 text-sm text-emerald-900 flex items-start gap-2.5"
+            >
+              <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
+              <span>{aiSavedNotice}</span>
+            </div>
+          )}
+
+          <form onSubmit={handleSaveStoreAi} className="space-y-5">
+            <div className="flex items-center justify-between gap-4 p-4 border border-[#E2E8F0] bg-white">
+              <div>
+                <h3 className="text-sm font-semibold text-[#0A0A0A]">
+                  Show AI Style Advisor on Storefront
+                </h3>
+                <p className="text-xs text-[#475569] mt-0.5">
+                  Lets visitors ask for outfit pairings, sizing guidance, and live catalog recommendations from the storefront and menu.
+                </p>
+              </div>
+              <button
+                type="button"
+                role="switch"
+                data-testid="admin-ai-enable-switch"
+                aria-checked={aiEnabled}
+                onClick={() => setAiEnabled((prev) => !prev)}
+                className={`relative inline-flex h-7 w-12 items-center border transition-colors cursor-pointer shrink-0 ${
+                  aiEnabled ? 'bg-[#0A0A0A] border-[#0A0A0A]' : 'bg-[#E2E8F0] border-[#CBD5E1]'
+                }`}
+              >
+                <span
+                  className={`inline-block h-5 w-5 bg-white transition-transform ${
+                    aiEnabled ? 'translate-x-6' : 'translate-x-1'
+                  }`}
+                />
+              </button>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div>
+                <label
+                  htmlFor="admin-ai-tone"
+                  className="block text-xs font-semibold uppercase tracking-[0.12em] text-[#334155] mb-1.5"
+                >
+                  Advisor Brand Voice
+                </label>
+                <select
+                  id="admin-ai-tone"
+                  value={aiTone}
+                  onChange={(e) => setAiTone(e.target.value as StoreAiTone)}
+                  className="w-full h-10 px-3 border border-[#CBD5E1] bg-white text-sm text-[#0A0A0A] focus:outline-none focus:border-[#0A0A0A]"
+                >
+                  <option value="editorial">Editorial Luxury Atelier</option>
+                  <option value="warm">Warm &amp; Attentive Personal Shopper</option>
+                  <option value="concise">Crisp &amp; Concise Modern</option>
+                </select>
+              </div>
+              <div className="flex flex-col justify-end">
+                <p className="text-xs text-[#64748B] leading-relaxed">
+                  Admin Quick Drop also includes an <strong>Enhance with AI</strong> button to polish raw product descriptions with Gemini automatically.
+                </p>
+              </div>
+            </div>
+
+            <div>
+              <label
+                htmlFor="admin-ai-greeting"
+                className="block text-xs font-semibold uppercase tracking-[0.12em] text-[#334155] mb-1.5"
+              >
+                Style Advisor Welcome Message
+              </label>
+              <textarea
+                id="admin-ai-greeting"
+                rows={3}
+                maxLength={260}
+                value={aiGreeting}
+                onChange={(e) => setAiGreeting(e.target.value)}
+                className="w-full p-3 border border-[#CBD5E1] bg-white text-sm text-[#0A0A0A] focus:outline-none focus:border-[#0A0A0A]"
+              />
+            </div>
+
+            <div className="flex justify-end">
+              <button
+                type="submit"
+                disabled={aiSaving}
+                data-testid="admin-ai-save-btn"
+                className="h-10 px-6 bg-[#0A0A0A] text-white text-xs font-semibold uppercase tracking-[0.14em] hover:bg-[#262626] inline-flex items-center gap-2 cursor-pointer disabled:opacity-55"
+              >
+                <Save className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>{aiSaving ? 'Saving...' : 'Save Store AI Settings'}</span>
+              </button>
+            </div>
+          </form>
+
+          <div className="pt-5 border-t border-[#E2E8F0] space-y-3">
+            <p className="text-xs font-semibold uppercase tracking-[0.14em] text-[#0A0A0A]">
+              Features Powered Automatically
+            </p>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div className="p-4 border border-[#E2E8F0] bg-[#F8FAFC] space-y-1.5">
+                <p className="text-sm font-semibold text-[#0A0A0A]">
+                  Storefront AI Style Advisor
+                </p>
+                <p className="text-xs text-[#475569] leading-relaxed">
+                  Appears in the main storefront Menu and the Personal Styling band so shoppers can ask for outfit pairings, sizing advice, and instant clickable product recommendations.
+                </p>
+              </div>
+              <div className="p-4 border border-[#E2E8F0] bg-[#F8FAFC] flex flex-col justify-between gap-3">
+                <div className="space-y-1.5">
+                  <p className="text-sm font-semibold text-[#0A0A0A]">
+                    Quick Drop AI Copywriter
+                  </p>
+                  <p className="text-xs text-[#475569] leading-relaxed">
+                    Use the Enhance with AI button inside Quick Drop Product to polish product titles, luxury descriptions, and highlights before publishing.
+                  </p>
+                </div>
+                {onOpenQuickDrop && (
+                  <div>
+                    <button
+                      type="button"
+                      data-testid="admin-ai-open-quick-drop-btn"
+                      onClick={onOpenQuickDrop}
+                      className="text-xs font-semibold uppercase tracking-[0.12em] text-[#1D4ED8] hover:text-[#1E40AF] underline underline-offset-4 cursor-pointer"
+                    >
+                      Open Quick Drop Product
+                    </button>
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+        </section>
+      )}
 
       {/* 1C. Storewide Discount Code Setup (Connected to Floating Bag Surprise Popup & Checkout) */}
       {activeSection === 'discount' && (

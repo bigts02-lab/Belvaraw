@@ -24,6 +24,7 @@ import { SitemapPage } from './components/SitemapPage';
 import { StoreFooter } from './components/StoreFooter';
 import { StorefrontHome } from './components/StorefrontHome';
 import { StoreReviewsPage } from './components/StoreReviewsPage';
+import { StoreStylistDrawer } from './components/StoreStylistDrawer';
 import { StoreProvider, useStore } from './context/StoreContext';
 import type { Product } from './types';
 import {
@@ -141,8 +142,15 @@ function RawFashionHubShell() {
   const [bagOpen, setBagOpen] = useState(false);
   const [startCheckout, setStartCheckout] = useState(false);
   const [prefilledDiscountCode, setPrefilledDiscountCode] = useState<string>('');
+  const [stylistOpen, setStylistOpen] = useState(false);
+  const [stylistFocusedProduct, setStylistFocusedProduct] = useState<Product | null>(null);
   const [authModalOpen, setAuthModalOpen] = useState(false);
   const [authModalMode, setAuthModalMode] = useState<AuthModalMode>('signin');
+
+  const handleOpenStylist = (product?: Product | null) => {
+    setStylistFocusedProduct(product ?? (currentView === 'product' ? activeFullProduct : null));
+    setStylistOpen(true);
+  };
 
   const handleOpenAuth = (mode: AuthModalMode = 'signin') => {
     setAuthModalMode(mode);
@@ -322,6 +330,7 @@ function RawFashionHubShell() {
             onResetCatalogFilters={handleResetCatalogFilters}
             onNavigate={handleNavigate}
             onOpenBag={() => handleOpenBag(false)}
+            onOpenStylist={() => handleOpenStylist()}
             onOpenInfoPage={handleOpenInfoPage}
             onOpenAuth={handleOpenAuth}
           />
@@ -336,6 +345,7 @@ function RawFashionHubShell() {
                 onOpenProduct={handleOpenProduct}
                 onNavigate={handleNavigate}
                 onOpenInfoPage={handleOpenInfoPage}
+                onOpenStylist={() => handleOpenStylist(null)}
                 onComboAdded={() => handleOpenBag(false)}
               />
             ) : currentView === 'reviews' ? (
@@ -437,6 +447,13 @@ function RawFashionHubShell() {
           onApplyDiscountCodeToBag={(code) => setPrefilledDiscountCode(code)}
         />
       )}
+
+      <StoreStylistDrawer
+        open={stylistOpen}
+        focusedProduct={stylistFocusedProduct}
+        onClose={() => setStylistOpen(false)}
+        onOpenProduct={(product) => handleOpenProduct(product)}
+      />
 
       <AuthModal
         open={authModalOpen}

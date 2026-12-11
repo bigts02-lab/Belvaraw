@@ -19,6 +19,7 @@ import {
   Menu,
   Settings,
   ShoppingBag,
+  Sparkles,
   Tags,
   Trash2,
   Upload,
@@ -72,6 +73,7 @@ export type AdminTab =
   | 'activity'
   | 'payments'
   | 'alerts'
+  | 'store-ai'
   | 'github'
   | 'settings';
 
@@ -209,6 +211,12 @@ const ADMIN_MENU_GROUPS: AdminMenuGroup[] = [
     label: 'Store Settings',
     items: [
       {
+        key: 'store-ai',
+        label: 'Store AI',
+        description: 'Manage Belvaraw Store AI, storefront Style Advisor voice, and run live connection checks.',
+        icon: Sparkles,
+      },
+      {
         key: 'github',
         label: 'GitHub Connect',
         description: 'Copy your GitHub OAuth callback URLs, follow the setup guide, and import products from GitHub.',
@@ -240,6 +248,7 @@ function resolveInitialAdminTab(): AdminTab {
     'activity',
     'payments',
     'alerts',
+    'store-ai',
     'github',
     'settings',
   ];
@@ -447,6 +456,7 @@ export function AdminDashboard({
                     <button
                       key={item.key}
                       type="button"
+                      data-testid={`admin-nav-${item.key}`}
                       onClick={() => navigateAdminPage(item.key)}
                       className={`w-full flex items-center justify-between gap-2.5 px-3 py-2.5 text-sm font-medium transition-colors cursor-pointer ${
                         active
@@ -529,6 +539,20 @@ export function AdminDashboard({
                           }`}
                         >
                           {primaryActivePayment ? 'Active' : 'Setup'}
+                        </span>
+                      )}
+
+                      {item.key === 'store-ai' && (
+                        <span
+                          className={`text-xs font-medium shrink-0 ${
+                            storeSettings.contact.aiAssistant?.enabled !== false
+                              ? active
+                                ? 'text-white'
+                                : 'text-[#93C5FD]'
+                              : 'text-[#94A3B8]'
+                          }`}
+                        >
+                          {storeSettings.contact.aiAssistant?.enabled !== false ? 'On' : 'Paused'}
                         </span>
                       )}
                     </button>
@@ -1473,11 +1497,24 @@ export function AdminDashboard({
           {/* ADMIN NOTIFICATION EMAIL & LOW-STOCK ALERTS PAGE */}
           {activeTab === 'alerts' && <AdminAlertsPanel />}
 
+          {/* STORE AI & GEMINI FEATURES PAGE */}
+          {activeTab === 'store-ai' && (
+            <AdminStoreSettingsPanel
+              initialSection="ai"
+              standaloneAiView
+              onOpenQuickDrop={() => navigateAdminPage('quick-drop')}
+            />
+          )}
+
           {/* GITHUB CONNECT, CALLBACK URLS & SETUP GUIDE PAGE */}
           {activeTab === 'github' && <AdminGitHubGuidePanel />}
 
           {/* STORE CURRENCY & CONTACT SETTINGS PAGE */}
-          {activeTab === 'settings' && <AdminStoreSettingsPanel />}
+          {activeTab === 'settings' && (
+            <AdminStoreSettingsPanel
+              onOpenQuickDrop={() => navigateAdminPage('quick-drop')}
+            />
+          )}
         </main>
       </div>
     </div>

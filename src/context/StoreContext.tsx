@@ -3513,6 +3513,10 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         Boolean(patch.contact?.storeDiscount) &&
         Object.keys(patch.contact || {}).every((k) => k === 'storeDiscount');
 
+      const onlyAiAssistantUpdated =
+        Boolean(patch.contact?.aiAssistant) &&
+        Object.keys(patch.contact || {}).every((k) => k === 'aiAssistant');
+
       showToast(
         onlyHeroVideoUpdated
           ? 'Storefront hero fashion video updated live.'
@@ -3520,6 +3524,10 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           ? next.contact.storeDiscount?.enabled && next.contact.storeDiscount?.code
             ? `Store discount code ${next.contact.storeDiscount.code} (${next.contact.storeDiscount.percentOff}% off) saved live.`
             : 'Store discount code settings saved.'
+          : onlyAiAssistantUpdated
+          ? next.contact.aiAssistant?.enabled
+            ? 'Belvaraw Store AI settings saved and enabled live.'
+            : 'Storefront AI Style Advisor paused.'
           : patch.contact
           ? 'Studio address, phone & email updated across the website and all emails.'
           : patch.currency

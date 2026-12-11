@@ -308,6 +308,15 @@ export interface StoreDiscountConfig {
   updatedAt?: string;
 }
 
+export type StoreAiTone = 'editorial' | 'warm' | 'concise';
+
+export interface StoreAiConfig {
+  enabled: boolean;
+  tone: StoreAiTone;
+  greeting: string;
+  updatedAt?: string;
+}
+
 export interface StoreContactInfo {
   email: string;
   phone: string;
@@ -324,6 +333,7 @@ export interface StoreContactInfo {
   noReply?: import('./utils/mailConfig').WebsiteNoReplyConfig;
   heroVideo?: HeroVideoConfig;
   storeDiscount?: StoreDiscountConfig;
+  aiAssistant?: StoreAiConfig;
 }
 
 export interface PaymentProviderConfig {

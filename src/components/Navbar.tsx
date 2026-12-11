@@ -11,6 +11,7 @@ import {
   Search,
   ShieldCheck,
   SlidersHorizontal,
+  Sparkles,
   Star,
   User as UserIcon,
   UserPlus,
@@ -19,6 +20,7 @@ import {
 import { useStore, type VisitorCurrencyPreference } from '../context/StoreContext';
 import { useBodyScrollLock } from '../hooks/useBodyScrollLock';
 import { getDepartmentForCategory } from '../utils/catalogFilter';
+import { normalizeStoreAiConfig } from '../utils/geminiStoreLogic';
 import { CURRENCY_META } from '../utils/inventoryLogic';
 import type { InfoPageSlug } from '../utils/infoPages';
 import { isStoreReviewsEnabled } from '../utils/sitemap';
@@ -93,6 +95,7 @@ interface NavbarProps {
   onResetCatalogFilters: () => void;
   onNavigate: (view: AppView, category?: string) => void;
   onOpenBag: () => void;
+  onOpenStylist?: () => void;
   onOpenInfoPage: (page: InfoPageSlug) => void;
   onOpenAuth: (mode?: AuthModalMode) => void;
 }
@@ -111,6 +114,7 @@ export function Navbar({
   onResetCatalogFilters,
   onNavigate,
   onOpenBag,
+  onOpenStylist,
   onOpenInfoPage,
   onOpenAuth,
 }: NavbarProps) {
@@ -148,6 +152,7 @@ export function Navbar({
 
   const activeDepartment = getDepartmentForCategory(activeCategory, storeSettings.categories);
   const storeReviewsEnabled = isStoreReviewsEnabled(storeSettings.storeReviewsEnabled);
+  const storeAiEnabled = normalizeStoreAiConfig(storeSettings.contact.aiAssistant).enabled;
 
   // Notice: Admin link ONLY appears after verified admin signs in; Front Page link is hidden.
   const navItems: Array<{ label: string; view: AppView; category?: string }> = [
@@ -731,6 +736,24 @@ export function Navbar({
                       </span>
                       <ChevronRight className="w-4 h-4 opacity-60 shrink-0" aria-hidden="true" />
                     </button>
+
+                    {storeAiEnabled && onOpenStylist && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onMenuOpenChange(false);
+                          onOpenStylist();
+                        }}
+                        data-testid="menu-style-advisor-link"
+                        className="w-full flex items-center justify-between py-2.5 px-3 text-xs tracking-[0.14em] uppercase bg-[#0A0A0A] text-white hover:bg-[#262626] transition-colors cursor-pointer"
+                      >
+                        <span className="inline-flex items-center gap-2.5">
+                          <Sparkles className="w-4 h-4 shrink-0 text-[#F5D06B]" aria-hidden="true" />
+                          <span>AI Style Advisor</span>
+                        </span>
+                        <ChevronRight className="w-4 h-4 opacity-70 shrink-0" aria-hidden="true" />
+                      </button>
+                    )}
 
                     <button
                       type="button"
