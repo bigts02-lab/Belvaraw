@@ -291,7 +291,7 @@ export function Navbar({
             </button>
           </div>
 
-          {/* Right Zone: Right Primary Navigation + Currency (Bag lives in moveable floating dock) */}
+          {/* Right Zone: Right Primary Navigation (Currency selector lives in store menu; Bag lives in moveable floating dock) */}
           <div className="justify-self-end flex items-center gap-1.5 sm:gap-3 xl:gap-4 min-w-0">
             <nav
               aria-label="Primary navigation right"
@@ -315,20 +315,6 @@ export function Navbar({
                 );
               })}
             </nav>
-
-            <select
-              aria-label="Store display currency"
-              value={currencyPreference}
-              onChange={(e) => setCurrencyPreference(e.target.value as VisitorCurrencyPreference)}
-              className="h-9 px-2 border border-[#E5E5E5] bg-white text-[11px] font-mono text-[#525252] tracking-[0.04em] uppercase hover:border-[#111111] focus:outline-none focus:border-[#111111] cursor-pointer shrink-0"
-            >
-              <option value="auto">
-                {detectedCurrencyMeta.code} {detectedCurrencyMeta.symbol}
-              </option>
-              <option value="NGN">NGN (₦)</option>
-              <option value="USD">USD ($)</option>
-              <option value="GBP">GBP (£)</option>
-            </select>
           </div>
         </div>
       </header>
